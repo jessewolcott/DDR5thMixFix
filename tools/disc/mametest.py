@@ -2,8 +2,8 @@
 DIP 4 on and TEST held, boot the game from flash with the disc still in, drive it, take
 screenshots and make contact sheets.
 
-    python tools/disc/mametest.py --chd Source/discs/3rd-stock/3rd-stock.chd --entry 0 \\
-        --out Source/runs/disc-k2 [--seq "60:C,62:S,70:S"] [--stop 200] [--every 10]
+    python tools/disc/mametest.py --chd Source/out/DDR5thMixFix.chd --entry 0 \\
+        --out Source/runs/disc-5th [--seq "60:C,62:S,70:S"] [--stop 200] [--every 10]
 
 Needs DDRShine's `ddrshine` MAME machine (H:/Github/DDRShine/tools/mame/README.md: System 573,
 digital I/O, 32 MB card in slot 2, no cassette) at DDRFIX_MAME (default H:/Github/mame).

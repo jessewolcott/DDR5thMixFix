@@ -144,7 +144,7 @@ one is wrong. MAME showed exactly that with chips 31M and 27M marked BAD (block 
 `game.dat` patch is) before the builder learned to reseal. So every tool here reseals after it
 patches: `wheeltimer.py` and `unlock.py` through `tools/flashsum.py`, and `makedisc.py` through
 `cdpaths.reseal_onboard`. `makedisc.py` reseals any image with a valid `checksum.dat` after its
-patches (DDR USA's boot shell checks them too, so the 3rd-mix disc needs the same). The boot screen of every test
+patches. The boot screen of every test
 since then shows ONBOARD and PCCARD2 all OK.
 
 ## Size budget
@@ -214,7 +214,7 @@ All in this repo, copied from DDRShine where noted (the copies say so at the top
 | File | What it does |
 |---|---|
 | `tools/disc/build5thfix.py` | The one-command build above |
-| `tools/disc/makedisc.py` | The disc builder: menu, image path patches, checksum reseal, ISO, CHD, size report, and a self-test (`selftest`, which needs the 3rd-mix sources and is skipped here) |
+| `tools/disc/makedisc.py` | The disc builder: menu, image path patches, checksum reseal, ISO, CHD, and size report |
 | `tools/disc/cdpaths.py` | The CD path patches and the onboard checksum reseal |
 | `tools/disc/installer.py` | The SuperDisc menu table writer (DDRShine) |
 | `tools/disc/fancymenu.py`, `mdecvid.py`, `fancymenu/`, `fonts/` | The graphical menu (DDRShine; this copy names the disc in the header). Font: Press Start 2P, SIL Open Font License (`fonts/OFL.txt`) |
@@ -224,8 +224,8 @@ All in this repo, copied from DDRShine where noted (the copies say so at the top
 | `tools/unlock.py` | The 1st PASS unlock (docs/unlocks.md) |
 | `tools/wheeltimer.py` | The timer patch (docs/wheel-timer.md) |
 
-The same disc tools are in DDR3rdMixFix (`tools/disc/`), which builds a 3rd-mix disc with
-3rdMIX Ver.KOREA2 and DDR USA. Each repo has its own copy, so the two stay independent.
+The same disc tools, with the 3rd-mix games, are in DDR3rdMixFix (`tools/disc/`). Each repo has
+its own copy, so the two stay independent.
 
 ## Not verified, open questions
 

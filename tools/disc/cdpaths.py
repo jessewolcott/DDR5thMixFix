@@ -1,23 +1,14 @@
 """Point a 573 game's flash image at its own files on a shared installer disc.
 
-The 3rd-era mixes and 5thMIX read their CD data by ISO 9660 path, from plain strings in the
-game program (stored uncompressed in the onboard flash image):
+5thMIX reads its CD data by ISO 9660 path, from plain strings in the game program (stored
+uncompressed in the onboard flash image): "/DAT/" (2: a prefix the program appends names to).
+A game can be given its own folder on a shared disc; renames keep the length, so only bytes
+inside the strings change.
 
-  3rdMIX Ver.KOREA2   "/DAT/D0000.DAT" ... "/DAT/D0169.DAT"   one string per file (170)
-  DDR USA             "/DAT/D0000.DAT" ... "/DAT/D0060.DAT"   (61), and "/MOV/D30F_8S.SBS"
-  5thMIX              "/DAT/" (2: a prefix the program appends names to)
-
-Two games on one disc with the same folder name would read each other's files, so each gets
-its own folder (the SuperDisc DVD does the same: Korea2's strings say "/3KV/"). Renames keep
-the length, so only bytes inside the strings change.
-
-Two more strings name the images, as the SuperDisc DVD's IN/3KG does too:
-  boot shell   "/cdrom/game.dat"  (the shell's CD -> flash install path)  -> "/cdrom/IN/3KG"
-  program      "/CARD.DAT"        (test menu: rewrite the PC card from CD)  -> "/IN/3KC"
+Two more strings name the images, as the SuperDisc DVD's own images do:
+  boot shell   "/cdrom/game.dat"  (the shell's CD -> flash install path)  -> "/cdrom/IN/5G"
+  program      "/CARD.DAT"        (test menu: rewrite the PC card from CD)  -> "/IN/5C"
 They aren't used for a normal boot from flash, but keeping them right keeps those paths working.
-
-With the Korea2 image from DDR3RDKV2.ISO, rename DAT->3KV plus these two names gives exactly the
-SuperDisc DVD's IN/3KG (checked by makedisc.py selftest).
 """
 import re
 
@@ -47,7 +38,7 @@ def _put_name(img: bytearray, pattern: bytes, prefix: bytes, name: str) -> int:
 
 
 def name_images(img: bytearray, onboard: str, card: str = None) -> dict:
-    """onboard/card: disc paths without /cdrom/, e.g. 'IN/3KG'. Returns {string: count}."""
+    """onboard/card: disc paths without /cdrom/, e.g. 'IN/5G'. Returns {string: count}."""
     out = {"game.dat": _put_name(img, b"game.dat\0", b"", onboard)}
     if card:
         out["/CARD.DAT"] = _put_name(img, b"/CARD.DAT\0", b"/", card)
@@ -76,8 +67,7 @@ def has_checksum(img) -> bool:
 
 def onboard_sealed(img) -> bool:
     """True if boot/checksum.dat (at 0xFE0000) matches every onboard block. 5thMIX ships sealed
-    and its boot shell refuses a mismatch (ERROR 177), as DDR USA's does; Korea2 ships with 3 bad
-    blocks and boots."""
+    and its boot shell refuses a mismatch (ERROR 177)."""
     import checksum
     ck = bytes(img[CK_OFFSET:CK_OFFSET + CK_SIZE])
     if ck[:2] != b"C1" or not checksum.self_check(ck):
