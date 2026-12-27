@@ -1,5 +1,5 @@
 """Copied from DDRShine (H:/Github/DDRShine/tools/disc/fancymenu.py) for the installer-disc builder; changed here: the
-header names this disc (HEADER_NAME / set_header), and the toolchain path is this repo's Source/.
+header names this disc (HEADER_NAME / set_header), the toolchain path is this repo's Source/, and docstrings were added.
 
 The graphical installer menu: build it, make its pictures, put it into PSX.EXE.
 
@@ -18,7 +18,11 @@ returns. Everything after that is Konami's code. A data block with no entries ma
 call the original text menu instead.
 
 Pictures (all 16-bit, 0x0000 transparent) are made here from text and from each mix's title
-screen; the background video is MDEC data (mdecvid.py).
+screen; the background video is MDEC data (mdecvid.py). In this repo makedisc.py uses
+plain_banner (a striped banner with the title), not title_screen: title_screen needs DDRShine's
+tools/mixes/theme.py, which isn't copied here. The prebuilt fancymenu/menu.bin is in git, so no
+MIPS compiler is needed unless menu.c changes. The design is documented in DDRShine's
+docs/superdisc.md ("The graphical menu").
 
     python tools/disc/fancymenu.py compile                     rebuild fancymenu/menu.bin
     python tools/disc/fancymenu.py preview OUT.png [ENTRY...]  render the menu's pictures
@@ -66,13 +70,18 @@ ACCENT_RGB = 0x30d0ff                        # the bobbing arrow (BGR: yellow-is
 
 
 def jal(target):
+    """The MIPS `jal target` instruction word."""
     return 0x0C000000 | ((target >> 2) & 0x03FFFFFF)
 
 
 def compile_menu(out=BIN):
+    """Build fancymenu/menu.c into the flat binary `out` with the MIPS toolchain
+    (DDRSHINE_MIPS_GCC, default Source/toolchain/gcc/bin/mipsel-none-elf-gcc). Only needed after
+    changing menu.c; the built menu.bin is in git. Returns `out`.
+    """
     gcc = TOOLCHAIN + (".exe" if os.name == "nt" else "")
     if not os.path.exists(gcc):
-        raise SystemExit(f"no MIPS compiler at {gcc} (docs/superdisc.md, 'Toolchain')")
+        raise SystemExit(f"no MIPS compiler at {gcc} (docs/superdisc.md, 'Toolchain')")  # DDRShine's docs
     elf = out + ".elf"
     subprocess.run([gcc, "-march=r3000", "-mtune=r3000", "-msoft-float", "-mno-abicalls", "-fno-pic",
                     "-G0", "-O2", "-ffreestanding", "-nostdlib", "-fno-builtin", "-Wall",
@@ -129,6 +138,9 @@ def rle(px: np.ndarray) -> bytes:
 
 
 def text_strip(text, size, font_px=10, color=(255, 255, 255), align="left", shadow=True):
+    """A transparent RGBA picture of `size` with `text` in Press Start 2P, optionally shadowed;
+    text that is too wide is drawn full size and squeezed to fit.
+    """
     w, h = size
     im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
@@ -159,11 +171,13 @@ HEADER_SUB = "SUPERDISC INSTALLER"
 
 
 def set_header(name, sub="INSTALLER"):
+    """Set the header text drawn at the top of the menu (name, and the smaller subtitle)."""
     global HEADER_NAME, HEADER_SUB
     HEADER_NAME, HEADER_SUB = name.upper(), sub.upper()
 
 
 def header_picture():
+    """The 320x24 header picture: HEADER_NAME with a glow, HEADER_SUB, and a rule."""
     im = Image.new("RGBA", (320, 24), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     big, small = _font(15), _font(9)
@@ -178,6 +192,7 @@ def header_picture():
 
 
 def footer_picture():
+    """The 320x16 footer picture with the control hints."""
     im = Image.new("RGBA", (320, 16), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     f = _font(9)
@@ -187,6 +202,7 @@ def footer_picture():
 
 
 def confirm_picture():
+    """The "INSTALL MIX?" confirmation panel picture (CONFIRM size)."""
     im = Image.new("RGBA", CONFIRM, (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     # an opaque panel, so the question doesn't sit on top of the menu text
@@ -229,6 +245,7 @@ def banner_from(picture: Image.Image, title: str):
 
 
 def plain_banner(title: str, rgb=(40, 60, 140)):
+    """A 144x64 banner of diagonal stripes in `rgb` with `title` along the bottom."""
     g = Image.new("RGB", BANNER, rgb)
     d = ImageDraw.Draw(g)
     for i in range(0, BANNER[0] + BANNER[1], 12):
@@ -237,6 +254,7 @@ def plain_banner(title: str, rgb=(40, 60, 140)):
 
 
 def _caption(pic, title):
+    """Add the title band and a white border to a banner picture."""
     pic = pic.convert("RGBA")
     band = Image.new("RGBA", (BANNER[0], 14), (0, 0, 0, 170))
     pic.alpha_composite(band, (0, BANNER[1] - 14))
@@ -252,7 +270,8 @@ TITLE_NAMES = ("lang/japa/title_25", "lang/engl/title_25", "lang/japa/title_16",
 
 def title_screen(mix):
     """The title screen picture of a mix reader (superdisc.Mix, or one over a saved build's
-    images), or None. The first bound texture whose name is title_xx, largest first."""
+    images), or None. The first bound texture whose name is title_xx, largest first.
+    Needs DDRShine's tools/mixes/theme.py; not used in this repo."""
     import theme
     bind = next((b for b in ("data/tex/rembind.bin", "data/all/texbind.bin") if mix.has(b)), None)
     if bind is None:
@@ -288,10 +307,13 @@ def title_screen(mix):
 
 # ---------------------------------------------------------------- the data block
 class _Blob:
+    """A growing byte buffer whose items are word-aligned and addressed from DATA_ADDR."""
     def __init__(self):
+        """Start empty."""
         self.b = bytearray()
 
     def add(self, data: bytes) -> int:
+        """Append `data` (after padding to a 4-byte boundary); return its RAM address."""
         while len(self.b) % 4:
             self.b.append(0)
         addr = DATA_ADDR + len(self.b)
@@ -300,6 +322,9 @@ class _Blob:
 
 
 def _image(blob, px: np.ndarray, vx, vy, kind=0, mdec=None):
+    """Append one picture record (w, h, VRAM x, VRAM y, kind, length, data) and return its address.
+    kind 0 = RLE 16-bit pixels, 1 = MDEC data (`mdec` = (w, h, bytes)).
+    """
     h, w = px.shape[:2] if mdec is None else (mdec[1], mdec[0])
     data = rle(px) if kind == 0 else mdec[2]
     return blob.add(struct.pack("<HHHHII", w, h, vx, vy, kind, len(data)) + data)
@@ -341,10 +366,12 @@ def data_block(table_addr, entries, video=None):
 
 # ---------------------------------------------------------------- the EXE
 def _o(a):
+    """File offset in PSX.EXE of RAM address `a` (load 0x80300000, 0x800-byte header)."""
     return a - LOAD + 0x800
 
 
 def table_address(exe) -> int:
+    """The installer's menu table address, from its lui/ori pair at 0x80317c80."""
     hi = struct.unpack_from("<I", exe, _o(TABLE_LUI))[0] & 0xFFFF
     lo = struct.unpack_from("<I", exe, _o(TABLE_ORI))[0] & 0xFFFF
     return (hi << 16) | lo
@@ -374,10 +401,12 @@ def install(exe: bytes, data: bytes, menu_bin: bytes = None) -> bytes:
 
 
 def is_fancy(exe) -> bool:
+    """True if the EXE already loads at 0x80220000 (has the graphical menu)."""
     return struct.unpack_from("<I", exe, 0x18)[0] == MENU_ADDR
 
 
 def main(argv):
+    """`compile` rebuilds menu.bin; `preview OUT.png [TITLE...]` renders a mock-up of the menu."""
     if argv[:1] == ["compile"]:
         print(compile_menu(), os.path.getsize(BIN), "bytes")
     elif argv[:1] == ["preview"]:

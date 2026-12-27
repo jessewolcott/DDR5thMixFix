@@ -1,4 +1,7 @@
-"""Copied from DDRShine (H:/Github/DDRShine/tools/disc/mdecvid.py) for the installer-disc builder; unchanged except this note.
+"""Copied from DDRShine (H:/Github/DDRShine/tools/disc/mdecvid.py) for the installer-disc builder; unchanged except this note
+and its docstrings. makedisc.py encodes default_frames(32) into at most 600 KB once and caches it
+as Source/work/menu-video-614400.bin; `--video` on makedisc.py takes a video file (needs ffmpeg
+on PATH) or a folder of PNGs instead, and `--video none` leaves the background out.
 
 Background video for the graphical installer menu: frames as PlayStation MDEC run-length data.
 
@@ -57,10 +60,12 @@ _C = np.array([[(1 / np.sqrt(2) if u == 0 else 1.0) * np.cos((2 * x + 1) * u * n
 
 
 def _fdct(b):
+    """Forward 8x8 DCT (orthonormal, as JPEG)."""
     return 0.25 * _C @ b @ _C.T
 
 
 def _idct(F):
+    """Inverse 8x8 DCT."""
     return 0.25 * _C.T @ F @ _C
 
 
@@ -83,6 +88,7 @@ def _block(vals, scale):
 
 
 def _ycc(rgb):
+    """RGB -> (Y - 128, Cb, Cr) as floats (BT.601)."""
     rgb = rgb.astype(np.float64)
     r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
     y = 0.299 * r + 0.587 * g + 0.114 * b
@@ -114,6 +120,7 @@ def decode_frame(hw, w=W, h=H):
     pos = 0
 
     def block():
+        """Decode one 8x8 block from the halfword stream and return its samples."""
         nonlocal pos
         F = np.zeros(64)
         p = hw[pos]; pos += 1
@@ -203,6 +210,7 @@ def frames_from(path, seconds=4.0, fps=15):
 
 
 def main(argv):
+    """`demo OUT.png` round-trips one default frame; `encode VIDEO|DIR OUT.bin` encodes a clip."""
     from PIL import Image
     if argv[:1] == ["demo"]:
         f = default_frames(48)[0]

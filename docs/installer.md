@@ -8,6 +8,14 @@ everything Konami lives under `Source/`, which is git-ignored.
 
 ![Select Music with the 60 s timer and all nine 1st PASS songs](images/select-music-60s-all-1st-pass-songs.png)
 
+*The fixed disc in MAME, 16 seconds into Select Music (the timer reads 44): the nine 1st PASS
+songs head the wheel with their green-and-yellow 1st PASS icon.*
+
+New here? [getting-started.md](getting-started.md) is the step-by-step version of this page,
+with expected output. [architecture.md](architecture.md) explains the formats,
+[address-reference.md](address-reference.md) lists every patched address, and
+[troubleshooting.md](troubleshooting.md) covers the errors.
+
 ## Contents
 
 - [Build it](#build-it): one command, or step by step
@@ -81,6 +89,8 @@ Steps 2 and 3 each reseal the flash checksums, and each one's `check` command co
 "all blocks match".
 
 To see how big a disc will be before building it: `python tools/disc/makedisc.py size --preset 5th`.
+It's an estimate (it says "total about 262.4 MB (128146 sectors)"; the real disc is 261.8 MB,
+127,834 sectors).
 
 ## What's on the disc
 
@@ -120,7 +130,7 @@ Konami's install, flash and verify code is untouched.
 
 After installing, the game runs from flash, but 5thMIX still reads its songs from the CD at run
 time. It finds them by **ISO 9660 path, not by sector number**: the program builds names from the
-string `/DAT/` (two copies in the program) and opens them through the BIOS's CD file system. So any
+string `/DAT/` (two copies in the onboard image) and opens them through the BIOS's CD file system. So any
 disc that has a `DAT` folder with the same 251 files works, wherever the files sit. This disc keeps
 the folder name `DAT`, so the game's folder string isn't changed. (The SuperDisc DVD renames it
 `5TH` because other mixes on the DVD also use `DAT`. Only one game is on this disc, so it doesn't
@@ -131,9 +141,12 @@ Two strings in the onboard image name the images, as on the SuperDisc:
 | String | Where | Was | Now | Used for |
 |---|---|---|---|---|
 | `/cdrom/game.dat` | the flash boot shell | `game.dat` | `IN/5G` | the shell's own CD-to-flash install path |
-| `/CARD.DAT` | the game program (3 copies) | `CARD.DAT` | `IN/5C` | the test menu's rewrite of the PC card from CD |
+| `/CARD.DAT` | the onboard image (3 copies, one of them in the game program) | `CARD.DAT` | `IN/5C` | the test menu's rewrite of the PC card from CD |
 
-Neither is used for a normal boot, but they keep those paths working on this disc.
+Neither is used for a normal boot, but they keep those paths working on this disc. The image
+also holds two literal paths in a `MOV` folder (`/MOV/4THMOV.SBS`, `/MOV/4THMOVB.SBS`) that isn't
+on the stock CD or on this disc; the builder lists them as `unplaced_paths` in the `.json`
+([architecture.md](architecture.md#the-cd-paths)).
 
 ### Flash checksums matter on 5thMIX
 
@@ -161,6 +174,7 @@ since then shows ONBOARD and PCCARD2 all OK.
 | CD-R 74 min (650 MB) | 333,000 sectors | +420 MB |
 | CD-R 80 min (700 MB) | 360,000 sectors | +475 MB |
 | CD-R 90 min (800 MB) | 405,000 sectors | +567 MB |
+| CD-R 99 min (870 MB) | 445,500 sectors | +651 MB |
 | DVD-R | 2,295,104 sectors | +4.4 GB |
 
 There's nothing to strip. The original `.bin` is 299.5 MB only because it stores 2352-byte raw
@@ -207,6 +221,11 @@ Inputs in the test: P1 Start, the coin, and the cabinet's select buttons. On 5th
 button 3 (`X` in `lua/boot.lua`) moves forward, P1 button 2 (`B`) moves back, and the dance-pad
 arrows don't scroll the wheel.
 
+Timing of the final run on the author's PC: the install run (900 emulated seconds) at about
+880 % speed, so about 100 s; the boot run (240 emulated seconds) at about 690 %, about 35 s.
+Every MAME log has the warnings about `hd6473644h.18e` and `digital-id.bin`; they're expected
+([troubleshooting.md](troubleshooting.md#warnings-in-every-mame-log)).
+
 ## Tools
 
 All in this repo, copied from DDRShine where noted (the copies say so at the top):
@@ -224,8 +243,8 @@ All in this repo, copied from DDRShine where noted (the copies say so at the top
 | `tools/unlock.py` | The 1st PASS unlock (docs/unlocks.md) |
 | `tools/wheeltimer.py` | The timer patch (docs/wheel-timer.md) |
 
-The same disc tools, with the 3rd-mix games, are in DDR3rdMixFix (`tools/disc/`). Each repo has
-its own copy, so the two stay independent.
+The patch tools are `tools/wheeltimer.py`, `tools/unlock.py`, `tools/cdimage.py` and
+`tools/flashsum.py`; [architecture.md](architecture.md#modules) describes every module.
 
 ## Not verified, open questions
 
@@ -237,3 +256,6 @@ its own copy, so the two stay independent.
   CD's own installer mentions an installation cassette.
 - **Coins.** The test inserted two coins (stock coin settings). Set free play or event mode in the
   operator menu as usual.
+- **Backup chip without a clock.** Some cabinets (including the author's) have a DS1225AB NVSRAM
+  in place of the M48T58 timekeeper. How 5thMIX behaves with a clock that doesn't tick is
+  untested ([faq.md](faq.md#my-cabinet-has-a-ds1225ab-instead-of-the-m48t58-does-that-matter)).

@@ -1,11 +1,20 @@
 """Copied from DDRShine (H:/Github/DDRShine/tools/disc/isowrite.py) for the installer-disc builder; changed here: identical
-files can share one extent (dedup).
+files can share one extent (dedup), and docstrings were added.
 
 Write a fresh ISO 9660 (level 1) image from a file list; list an existing image's files.
 
-The SuperDisc disc builder (tools/builds.py disc) assembles a new disc from pieces of other
-images (the SuperDisc DVD, saved builds' discs) and new files, so it can create folders, which
-the in-place patcher (iso9660.py) can't. Files are copied in 1 MB chunks, never held whole.
+DDRShine's disc builder (its tools/builds.py disc), and here tools/disc/makedisc.py, assemble a
+new disc from pieces of other images and new files, so it can create folders, which the in-place
+patcher (iso9660.py) can't. Files are copied in 1 MB chunks, never held whole.
+
+Layout written: system area (16 sectors of zeros), PVD at sector 16 (system id "PLAYSTATION",
+the volume id given), terminator at 17, little- then big-endian path tables from 18, the
+directories, then the files in the order given, then `pad_sectors` (64) of zeros.
+
+    import isowrite
+    files = {"PSX.EXE": ("bytes", exe), "IN/5G": ("bytes", game),
+             "DAT/X.DAT": ("iso", "Source/work/DDR5thMix.iso", lba, size)}
+    sectors = isowrite.write("out.iso", files, volume_id="DDR5FIX", dedup=True)
 
 source kinds:  ("iso", image path, lba, size)   ("file", path)   ("bytes", data)
 """
@@ -24,6 +33,7 @@ def tree(iso_path: str) -> dict:
     out = {}
 
     def walk(lba, size, prefix):
+        """Recurse through one directory, adding files to `out`."""
         for _, rec in iso._records(lba, size):
             n = rec[32]
             ident = rec[33:33 + n]
@@ -42,19 +52,23 @@ def tree(iso_path: str) -> dict:
 
 
 def _b16(v):
+    """A u16 in both-endian form."""
     return struct.pack("<H", v) + struct.pack(">H", v)
 
 
 def _b32(v):
+    """A u32 in both-endian form."""
     return struct.pack("<I", v) + struct.pack(">I", v)
 
 
 def _date7():
+    """The current UTC time as a 7-byte ISO 9660 directory-record date."""
     t = time.gmtime()
     return bytes([t.tm_year - 1900, t.tm_mon, t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec, 0])
 
 
 def _rec(ident: bytes, lba: int, size: int, is_dir: bool) -> bytes:
+    """One directory record for identifier `ident` (bytes) at `lba` with `size`."""
     n = 33 + len(ident)
     n += n & 1
     r = bytearray(n)
@@ -70,6 +84,7 @@ def _rec(ident: bytes, lba: int, size: int, is_dir: bool) -> bytes:
 
 
 def _dir_bytes(recs):
+    """Lay out directory records into whole sectors; a record never crosses a sector."""
     out, cur = bytearray(), bytearray()
     for r in recs:
         if len(cur) + len(r) > SECTOR:
@@ -81,6 +96,7 @@ def _dir_bytes(recs):
 
 
 def _check_name(part, is_dir):
+    """Raise ValueError unless `part` is a valid ISO 9660 level 1 name (8.3 file, 8-char dir)."""
     stem, _, ext = part.partition(".")
     ok = set("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_")
     if is_dir:
@@ -143,11 +159,13 @@ def write(out_path: str, files: dict, volume_id="DDRSHINE", pad_sectors=64, prog
     number = {d: k + 1 for k, d in enumerate(order)}
 
     def size_of(src):
+        """Size in bytes of one file source."""
         return src[3] if src[0] == "iso" else os.path.getsize(src[1]) if src[0] == "file" else len(src[1])
 
     sizes = {p: size_of(s) for p, s in files.items()}
 
     def pt(big):
+        """A path table (little- or big-endian) with zero LBAs, used only to measure its size."""
         out = bytearray()
         for d in order:
             name = d.rsplit("/", 1)[-1].encode() if d else b"\0"
@@ -163,6 +181,7 @@ def write(out_path: str, files: dict, volume_id="DDRSHINE", pad_sectors=64, prog
     dir_lba, dir_size = {}, {}
 
     def entries(d):
+        """(identifier, path, is_dir) for every child of directory `d`, sorted by identifier."""
         subs = sorted(dirs[d]["dirs"], key=lambda x: x.rsplit("/", 1)[-1])
         fls = sorted(dirs[d]["files"], key=lambda x: x.upper().rsplit("/", 1)[-1])
         named = [(s.rsplit("/", 1)[-1].encode(), s, True) for s in subs] + \
@@ -219,6 +238,7 @@ def write(out_path: str, files: dict, volume_id="DDRSHINE", pad_sectors=64, prog
         f.write(bytes([255]) + b"CD001" + bytes([1]) + b"\0" * (SECTOR - 7))
 
         def fill_pt(big):
+            """The real path table (little- or big-endian) with each directory's LBA."""
             out = bytearray()
             for d in order:
                 name = d.rsplit("/", 1)[-1].encode() if d else b"\0"

@@ -7,6 +7,13 @@ pass were registered, so they're there from the first boot with no code. The ins
 
 ![Select Music, 60 s timer, all nine 1st PASS songs at the top of the wheel](images/select-music-60s-all-1st-pass-songs.png)
 
+*The fixed disc in MAME on a fresh install: the nine 1st PASS songs head the wheel, each with the
+1st PASS icon. The timer reads 44 (60 s timer, 16 s in).*
+
+See also: [address-reference.md](address-reference.md#1st-pass-unlock-toolsunlockpy) for the
+words and constants, [faq.md](faq.md#can-i-keep-the-1st-pass-songs-locked) for building without
+the unlock, and [troubleshooting.md](troubleshooting.md#unlockpy) for the tool's errors.
+
 ## The songs
 
 When unlocked, they sort ahead of every other song and carry the 1st PASS icon (the green and
@@ -35,6 +42,10 @@ patch, character select shows a seventh slot that stock doesn't
 it hasn't been confirmed which character that is, or why only one slot appears.
 
 ![Character select, stock (left) and fixed (right)](images/character-select-stock-vs-fixed.png)
+
+*Character select in MAME, stock game (left) and fixed game (right). The fixed game has a
+seventh character: the fourth icon in the top row. Which hidden character it is hasn't been
+confirmed ([faq.md](faq.md#which-hidden-character-is-the-seventh-slot)).*
 
 ## How the stock game does it (for the record)
 
@@ -108,6 +119,16 @@ The tool checks both stock words first and refuses anything else, then reseals
 python tools/unlock.py check Source/out/fix/GAME.DAT     # "1st PASS getter: unlocked", "all blocks match"
 python tools/unlock.py apply IN.DAT OUT.DAT              # unlock (GAME.DAT or the bare PS-X EXE)
 python tools/unlock.py apply IN.DAT OUT.DAT --stock      # put the stock getter back
+```
+
+`unlock.py` doesn't read a `.bin` or `.iso`; give it `GAME.DAT` (`build5thfix.py` extracts it to
+`Source/out/fix/GAME_stock.DAT`). `apply` prints the new state and the nine songs:
+
+```
+Source/out/fix/GAME.DAT -> unlocked
+  1 abso  ABSOLUTE / dj TAKA (144)
+  ...
+  9 sana  SANA MORETTE NE ENTE / Togo Project feat.Sana (90)
 ```
 
 `unlock.py` and `wheeltimer.py` change different words, so they can be applied in either order.

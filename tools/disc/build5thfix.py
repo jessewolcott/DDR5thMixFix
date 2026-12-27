@@ -11,6 +11,16 @@ Steps (each is its own tool; docs/installer.md walks through them by hand):
   3. tools/unlock.py apply ...                      -> GAME.DAT    (reseals checksum.dat)
   4. tools/disc/makedisc.py build --preset 5th --onboard 5th=GAME.DAT
      -> the ISO (2048-byte sectors), a .cue for burning tools that want one, and a CHD for MAME
+
+Options: --seconds N (timer, default 60; the intermediate file is GAME_<N>.DAT), --no-unlock,
+--title TEXT (menu entry, at most 28 printable ASCII characters), --text-menu (Konami's plain
+text menu; needs neither Pillow nor numpy), --no-chd (skip chdman), --out PATH (the .cue, .chd
+and .json go next to it). There is no --freeze here: for a frozen timer run the steps by hand
+with `wheeltimer.py apply ... --freeze` (docs/faq.md).
+
+Needs Source/573 - DDR 5th Mix/DDR5thMix.bin and the SuperDisc PSX.EXE (Source/superdisc/PSX.EXE
+or DDRFIX_SUPERDISC); chdman from DDRFIX_MAME (default H:\\Github\\mame) unless --no-chd.
+docs/getting-started.md walks through a first build and its expected output.
 """
 import argparse
 import os
@@ -25,11 +35,17 @@ from iso9660 import Iso  # noqa: E402
 
 
 def run(*args):
+    """Run a repo Python tool (path relative to the repo root) with this interpreter; echo the
+    command first and stop the build if it fails.
+    """
     print(">", " ".join(args))
     subprocess.run([sys.executable] + list(args), check=True, cwd=REPO)
 
 
 def main():
+    """Build the disc: extract GAME.DAT, apply the timer and (unless --no-unlock) the unlock,
+    call makedisc.py, then write the MODE1/2048 .cue. See the module docstring.
+    """
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", default=os.path.join(REPO, "Source", "out", "DDR5thMixFix.iso"))
     ap.add_argument("--seconds", default="60", help="Select Music timer (stock 20)")
@@ -40,7 +56,7 @@ def main():
     a = ap.parse_args()
     work = os.path.join(REPO, "Source", "out", "fix")
     os.makedirs(work, exist_ok=True)
-    iso = makedisc.source_path(makedisc.FIFTH_BIN)            # the .bin as a 2048-byte .iso
+    iso = makedisc.source_path(makedisc.FIFTH_BIN)            # the .bin as a 2048-byte .iso (made once, in Source/work/)
     stock = os.path.join(work, "GAME_stock.DAT")
     I = Iso(iso)
     open(stock, "wb").write(I.read_file("GAME.DAT"))
@@ -60,7 +76,7 @@ def main():
         cmd.append("--no-chd")
     run(*cmd)
     cue = os.path.splitext(a.out)[0] + ".cue"
-    with open(cue, "w", newline="\r\n") as f:
+    with open(cue, "w", newline="\r\n") as f:                 # CRLF: what Windows burning tools expect
         f.write(f'FILE "{os.path.basename(a.out)}" BINARY\n  TRACK 01 MODE1/2048\n    INDEX 01 00:00:00\n')
     print("wrote", a.out, "and", cue)
 

@@ -4,7 +4,11 @@
 -- DDRFIX_SEQ: "t:keys,t:keys,..." emulated seconds and keys pressed together for 0.2 s:
 --   S P1 Start, C coin, L D U R P1 pad, A B X P1 buttons 1/2/3 (5thMIX's wheel: B = back,
 --   X = forward), s snapshot (no key).
--- DDRFIX_TEST_HOLD (s, default 8), DDRFIX_STOP (s, default 200).
+-- DDRFIX_TEST_HOLD (s, default 8), DDRFIX_STOP (s, default 200), DDRFIX_EVERY (s, default 10).
+-- Every key press is followed by a snapshot 1 s later. Times are emulated seconds from power-on:
+-- the final-disc test (docs/installer.md) used "120:C,121:C,130:S,140:S,150:S,185:X,187:X,189:X":
+-- two coins, Start through the menus, then three forward moves on the Select Music wheel.
+-- Run it through tools/disc/mametest.py, which sets these variables.
 local P = manager.machine.ioport.ports
 P[":IN1"].fields["Start Up Device"].user_value = 0       -- 0 = Flash ROM (DIPSW4 ON)
 local test = P[":IN3"].fields["Service Mode"]

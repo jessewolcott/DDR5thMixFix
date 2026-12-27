@@ -18,8 +18,9 @@ How the timer works (docs/wheel-timer.md has the full story):
   event mode without turning event mode on (two `lb v0, 0x800d8c9b` become `li v0, 1`). The
   number on screen then stays at the limit (99 by default with --freeze).
 
-Addresses are for the GAME.DAT on the user's 5thMIX CD (G*A27 JA) and are the same in the
-SuperDisc's 5thMIX; the tool checks every word before changing it.
+Addresses are for the GAME.DAT on the user's 5thMIX CD (GCA27 JAA) and are the same in the
+SuperDisc's 5thMIX; the tool checks every word before changing it. docs/address-reference.md
+lists every address in one table.
 
 Usage:
   python tools/wheeltimer.py check IMAGE
@@ -27,6 +28,18 @@ Usage:
   python tools/wheeltimer.py apply IN OUT --freeze [--seconds 99]
   python tools/wheeltimer.py apply IN OUT --stock          (undo)
   python tools/wheeltimer.py lua --seconds 60 [--freeze]    (DDRS_PATCH string for tools/mame/wheeltimer.lua)
+
+Examples:
+  python tools/wheeltimer.py check Source/out/fix/GAME.DAT
+      Source/out/fix/GAME.DAT: flash; Select Music timer: limit 3600 frames = 60 s
+      flash checksums: all blocks match
+  python tools/wheeltimer.py apply Source/out/fix/GAME_stock.DAT Source/out/fix/GAME_90.DAT --seconds 90
+  python tools/wheeltimer.py apply "Source/573 - DDR 5th Mix/DDR5thMix.bin" Source/out/DDR5thMix-wheel60.bin --seconds 60
+      (also writes Source/out/DDR5thMix-wheel60.cue)
+
+--seconds accepts 1/60 .. 546 (fractions are rounded to whole frames). Errors stop with a message
+and change nothing: an unrecognised word at any site, sites that disagree (a partly patched
+image), or no PS-X EXE at GAME.DAT 0x60000. docs/troubleshooting.md lists them.
 
 IMAGE / IN may be the CD image (.bin from the .cue, raw MODE1/2352, or a 2048-byte .iso), GAME.DAT
 (the 16 MB onboard flash image; SuperDisc builds call it 5G), or the bare PS-X EXE program.
@@ -77,9 +90,18 @@ FREEZE = [
 
 # ---------------------------------------------------------------- locating the program
 class Target:
-    """The program bytes inside whatever file was given, and how to write them back."""
+    """The program bytes inside whatever file was given, and how to write them back.
+
+    Opening a Target sniffs the file: a bare PS-X EXE ("exe"), a CD image holding /GAME.DAT
+    ("disc (raw 2352)" or "disc (iso 2048)"), or anything else, treated as a 16 MB onboard flash
+    image ("flash"). Attributes: kind; data (bytearray: the EXE, or GAME.DAT's 16 MB); prog (file
+    offset in data of load address 0x80010000); flash (0x60000 for flash and disc, None for an
+    EXE); disc (an open cdimage.Image, or None); end (first address past the program text).
+    Raises SystemExit if there is no PS-X EXE loading at 0x80010000 where one is expected.
+    """
 
     def __init__(self, path):
+        """Open `path` and locate the program in it (see the class docstring for the attributes)."""
         self.path = path
         self.disc = None
         with open(path, "rb") as f:
@@ -110,12 +132,15 @@ class Target:
         self.end = BASE + t_size
 
     def off(self, a):
+        """Offset in self.data of RAM address `a` (0x80010000-based)."""
         return self.prog + (a - BASE)
 
     def word(self, a):
+        """The little-endian u32 at RAM address `a`."""
         return struct.unpack_from("<I", self.data, self.off(a))[0]
 
     def set_word(self, a, w):
+        """Store the little-endian u32 `w` at RAM address `a` (in memory only; nothing is written to disk)."""
         struct.pack_into("<I", self.data, self.off(a), w)
 
 
@@ -125,10 +150,12 @@ def state(t: Target):
     limits = set()
     for a, stock, plus in SITES:
         w = t.word(a)
+        # The upper half (opcode + registers) must match the stock instruction; only the 16-bit
+        # immediate may differ. That accepts any earlier timer length and rejects anything else.
         if w >> 16 != stock >> 16:
             raise SystemExit(f"{a:08x}: {w:08x} is not the expected instruction ({stock:08x}); "
                              "not 5thMIX, or patched by something else")
-        limits.add((w & 0xFFFF) - plus)
+        limits.add((w & 0xFFFF) - plus)            # the three "+1" sites hold limit + 1
     if len(limits) != 1:
         raise SystemExit(f"timer sites disagree (limits {sorted(limits)}); partly patched image")
     fr = [t.word(a) for a in FREEZE]
@@ -142,6 +169,9 @@ def state(t: Target):
 
 
 def describe(limit, frozen):
+    """Human-readable timer state, e.g. 'stock (limit 1200 frames = 20 s)' or
+    'limit 3600 frames = 60 s'. Inputs: limit in frames, frozen flag. Output: a string.
+    """
     s = f"limit {limit} frames = {limit / FPS:g} s"
     if limit == STOCK_LIMIT and not frozen:
         return "stock (" + s + ")"
@@ -149,12 +179,24 @@ def describe(limit, frozen):
 
 
 def words_for(limit, frozen):
+    """Every (address, stock word, new word) needed for this limit and freeze setting.
+
+    The 15 SITES get the new immediate (limit, or limit + 1 where marked); the two FREEZE sites
+    get `li v0, 1` when frozen, else their stock `lb`. Entries whose new word equals the stock
+    word are included too (callers skip them).
+    """
     out = [(a, stock, (stock & 0xFFFF0000) | (limit + plus)) for a, stock, plus in SITES]
     out += [(a, LB_EVENT, LI_ONE if frozen else LB_EVENT) for a in FREEZE]
     return out
 
 
 def limit_from(args):
+    """Turn the --seconds/--freeze/--stock options into (limit_frames, frozen).
+
+    --stock wins (1200, False). --freeze without --seconds means 99 s. The limit is
+    round(seconds * 60) and must be 1 .. 0x7FFE frames (546 s), or SystemExit. Prints a note to
+    stderr when more than 99 s is asked for, since the display tops out at 99.
+    """
     if args.stock:
         return STOCK_LIMIT, False
     secs = args.seconds if args.seconds is not None else (99 if args.freeze else None)
@@ -170,6 +212,9 @@ def limit_from(args):
 
 # ---------------------------------------------------------------- commands
 def cmd_check(args):
+    """`check IMAGE`: print the file kind, the timer state and (for flash/disc) whether every
+    checksum.dat block matches. Exits with an error if the timer sites are not recognised.
+    """
     t = Target(args.image)
     limit, frozen = state(t)
     print(f"{args.image}: {t.kind}; Select Music timer: {describe(limit, frozen)}")
@@ -179,12 +224,17 @@ def cmd_check(args):
 
 
 def cmd_apply(args):
+    """`apply SRC DST ...`: copy SRC to DST, patch the timer words, reseal checksum.dat, and
+    write GAME.DAT back into the disc image (raw sectors get new EDC/ECC) or write the flash/EXE
+    file. For a raw .bin output it also writes a matching .cue. Finishes by running `check` on DST.
+    SRC is validated before anything is copied.
+    """
     limit, frozen = limit_from(args)
     src = Target(args.src)
     state(src)                                      # refuse unknown images before copying anything
     if os.path.abspath(args.src) != os.path.abspath(args.dst):
         shutil.copyfile(args.src, args.dst)
-    t = Target(args.dst)
+    t = Target(args.dst)                            # re-open the copy; patch it in memory
     changed = 0
     for a, _stock, new in words_for(limit, frozen):
         if t.word(a) != new:
@@ -193,9 +243,12 @@ def cmd_apply(args):
     assert state(t) == (limit, frozen)
     note = ""
     if t.flash is not None and flashsum.present(t.data):
+        # 5thMIX's flash boot shell checks these sums at every boot (ERROR 177 otherwise)
         blocks = flashsum.reseal_onboard(t.data)
         note = f"; flash checksums resealed (blocks {blocks} + 0x7f)"
     if t.disc:
+        # GAME.DAT goes back into the same sectors of the copied image; only sectors whose user
+        # data changed are rewritten, each with fresh EDC/ECC (raw .bin) - 8 sectors for 60 s.
         t.disc.close()
         im = cdimage.Image(args.dst, write=True)
         im.replace_file("/GAME.DAT", bytes(t.data))
@@ -214,11 +267,15 @@ def cmd_apply(args):
 
 
 def cmd_lua(args):
+    """`lua ...`: print the RAM patch string for tools/mame/wheeltimer.lua (DDRS_PATCH):
+    comma-separated ADDR=STOCK>NEW hex triples, only for words that change.
+    """
     limit, frozen = limit_from(args)
     print(",".join(f"{a:08x}={s:08x}>{n:08x}" for a, s, n in words_for(limit, frozen) if s != n))
 
 
 def main():
+    """Command-line entry point: parse arguments and dispatch to cmd_check/cmd_apply/cmd_lua."""
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("check")

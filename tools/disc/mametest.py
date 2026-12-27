@@ -9,7 +9,25 @@ Needs DDRShine's `ddrshine` MAME machine (H:/Github/DDRShine/tools/mame/README.m
 digital I/O, 32 MB card in slot 2, no cassette) at DDRFIX_MAME (default H:/Github/mame).
 OUT/install/  snapshots of the menu and the install (inst_*.png), install_sheet.png
 OUT/boot/     snapshots of the boot (*.png), boot_sheet.png
+OUT/install.log, boot.log  MAME's console output; OUT/run.json  what was run; OUT/nvram/  the flash
 Based on DDRShine's `ddrshine.py test` (H:/Github/DDRShine/tools/ddrshine.py cmd_test).
+
+Options: --entry N (menu entry, 0 on this disc), --seq "T:KEYS,..." (emulated seconds from
+power-on and keys pressed together for 0.2 s: S Start, C coin, L D U R pad, A B X P1 buttons
+1/2/3, s snapshot only; on 5thMIX's wheel X = forward and B = back, the pad arrows don't
+scroll), --stop (emulated seconds, default 200), --every (snapshot interval, default 10),
+--test-hold (seconds TEST is held at power-on, default 8), --skip-install (boot the flash
+already in OUT/nvram; otherwise OUT is wiped first).
+
+Environment: DDRFIX_MAME (MAME folder), DDRFIX_MAME_TIMEOUT (seconds per MAME run, default 3600).
+The disc's .json report must sit next to the .chd (build5thfix.py/makedisc.py write it).
+
+The shipped check, about 2.5 minutes of wall time on the author's PC (install: 900 emulated s at
+~880 % speed; boot: 240 emulated s at ~690 %):
+    python tools/disc/mametest.py --chd Source/out/DDR5thMixFix.chd --entry 0 --out Source/runs/final \\
+        --stop 240 --every 4 --seq "120:C,121:C,130:S,140:S,150:S,185:X,187:X,189:X"
+MAME prints "hd6473644h.18e NOT FOUND" and "digital-id.bin WRONG CHECKSUMS" in both logs; both
+are expected on the ddrshine machine (docs/troubleshooting.md).
 """
 import argparse
 import json
@@ -28,6 +46,10 @@ TIMEOUT = int(os.environ.get("DDRFIX_MAME_TIMEOUT", "3600"))
 
 
 def sheet(folder, prefix, out, cols=4):
+    """Paste every PNG in `folder` whose name starts with `prefix` (in numeric order) into a
+    grid of 320x240 tiles, `cols` across, and save it as `out`. Returns `out`, or None if there
+    were no snapshots. Needs Pillow.
+    """
     from PIL import Image
     shots = sorted((f for f in os.listdir(folder) if f.startswith(prefix) and f.endswith(".png")),
                    key=lambda f: (len(f), f))
@@ -43,6 +65,11 @@ def sheet(folder, prefix, out, cols=4):
 
 
 def run(chd, entry, out, seq, stop, every, test_hold=8, skip_install=False):
+    """Install menu `entry` of the disc `chd` on a fresh machine (unless skip_install), then boot
+    it from flash with TEST held `test_hold` s and play the DDRFIX_SEQ input sequence `seq` until
+    `stop` emulated seconds, a snapshot every `every` s. Writes logs, snapshots, contact sheets
+    and run.json under `out`. Reads the disc's .json report (next to the .chd) for the menu.
+    """
     out, chd = os.path.abspath(out), os.path.abspath(chd)
     meta = json.load(open(os.path.splitext(chd)[0] + ".json"))
     nv = os.path.join(out, "nvram")
@@ -52,6 +79,8 @@ def run(chd, entry, out, seq, stop, every, test_hold=8, skip_install=False):
         shutil.rmtree(out, ignore_errors=True)
         os.makedirs(out)
         snaps = os.path.join(out, "install")
+        # install.lua: wait for the menu, step to the entry, Start (and Start again on the
+        # graphical menu's "INSTALL MIX?"), then let the install run until 900 emulated seconds
         env = dict(os.environ, DDRS_STOP="900",
                    DDRS_MIX_PRESSES=str(installer.presses_for(entry, len(meta["menu"]))))
         if meta.get("menu_style") == "graphical":
@@ -76,6 +105,7 @@ def run(chd, entry, out, seq, stop, every, test_hold=8, skip_install=False):
 
 
 def main():
+    """Command-line entry point (see the module docstring)."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--chd", required=True)
     ap.add_argument("--entry", type=int, required=True)

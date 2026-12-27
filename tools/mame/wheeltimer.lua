@@ -10,10 +10,14 @@
 --   DDRS_STOP        hard stop (s, default 300)
 --   DDRS_AFTER       seconds to keep running after Select Music closes (default 6)
 --   DDRS_SHOT_EVERY  seconds between snapshots while Select Music is open (default 5)
---   DDRS_PATCH       "W:ADDR=WORD,..." (hex): RAM patch of program words. Each word is written once
---                    the game program is in RAM (the word at ADDR holds its stock value, given as
---                    "ADDR=STOCK>NEW"). tools/wheeltimer.py --lua prints this string.
--- Output lines start with "wt:"; snapshots go to -snapshot_directory.
+--   DDRS_PATCH       "ADDR=STOCK>NEW,..." (hex): RAM patch of program words. Each word is written
+--                    as soon as ADDR holds STOCK, i.e. once the game program is in RAM (and again
+--                    if it is reloaded). `python tools/wheeltimer.py lua --seconds 60` prints this
+--                    string.
+--   DDRS_MOVES       "SECONDS:KEY,..." presses after Select Music opens (see below)
+-- Output lines start with "wt:"; snapshots go to -snapshot_directory. Run it through
+-- tools/mametest.py (`run`), which sets these variables and makes the contact sheet.
+-- The test ends at DDRS_STOP, or DDRS_AFTER seconds after Select Music closes.
 local P = manager.machine.ioport.ports
 P[":IN1"].fields["Start Up Device"].user_value = 0           -- Flash ROM
 local test = P[":IN3"].fields["Service Mode"]
@@ -42,8 +46,11 @@ local held, coins, next_coin, coined, next_start = false, 2, coin_at, false, 0
 local pulses = {}
 local function press(f, t, d) f:set_value(1); table.insert(pulses, {f, t + d}) end
 local opened, closed, nextshot, last_sec, last_c = nil, nil, 0, nil, 0
--- DDRS_MOVES: "SECONDS:KEY,..." presses after Select Music opens (R = menu right / P1 Button 2,
---   L = menu left / P1 Button 1, S = Start), each followed by a snapshot 0.5 s later
+-- DDRS_MOVES: "SECONDS:KEY,..." presses after Select Music opens (R = P1 Button 2,
+--   L = P1 Button 1, S = Start), each followed by a snapshot 0.5 s later. The letters are only
+--   names: in the freeze run (Source/mame/freeze/log.txt) each R press moved the wheel (song
+--   97 -> 93 -> 92) and the L press did not move it. The dance-pad arrows don't scroll 5thMIX's
+--   wheel; tools/disc/lua/boot.lua uses P1 Button 3 (forward) and Button 2 (back).
 local keys = {R = P[":IN2"].fields["P1 Button 2"], L = P[":IN2"].fields["P1 Button 1"], S = start}
 local moves = {}
 for s, k in (os.getenv("DDRS_MOVES") or ""):gmatch("([%d%.]+):(%a)") do table.insert(moves, {tonumber(s), k}) end
@@ -85,7 +92,8 @@ emu.register_frame_done(function()
       print(string.format("wt: press %s at %.2f s (open %.1f s, counter %d)", moves[1][2], t, t - opened, c))
       nextshot = math.min(nextshot, t + 0.5); table.remove(moves, 1)
     end
-    -- the screen counter restarts from 0 on the next screen: Select Music has closed
+    -- Select Music has closed when the highlighted-song word goes back to 0xffff, or when the
+    -- frame counter drops by more than 30 (the next screen restarts it from 0)
     local reset = t > opened + 3 and last_c - c > 30
     last_c = c
     if reset or sel == 0xffff then

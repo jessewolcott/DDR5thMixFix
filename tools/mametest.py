@@ -11,6 +11,16 @@ tools/mame/wheeltimer.lua (`DDRS_PATCH`, from `wheeltimer.py lua`).
   python tools/mametest.py run --chd DVD.chd --name freeze --patch "..." --moves "10:R,12:R,150:S" --stop 400
 
 Output: Source/mame/<name>/ (log.txt, snap/*.png, sheet.png). Nothing here touches the disc image.
+
+Options of `run`: --patch (the DDRS_PATCH string), --moves "SECONDS:KEY,..." (keys after Select
+Music opens: R = P1 Button 2, L = P1 Button 1, S = Start; in the freeze run R moved the wheel and L
+did not), --stop (emulated seconds, default 240), --shot-every (default 5), -v (print every
+"wt:" log line).
+
+Environment: DDR_MAME, the MAME folder holding ksys573.exe (default H:\\Github\\mame). Note the
+name: the installer-disc tools in tools/disc/ use DDRFIX_MAME instead.
+
+For testing a whole installer disc (install, boot from flash, play), use tools/disc/mametest.py.
 """
 import argparse
 import os
@@ -26,6 +36,10 @@ LUA = os.path.join(HERE, "mame")
 
 
 def mame(chd, nvram, snaps, script, env, timeout=3600):
+    """Run ksys573.exe's `ddrshine` machine headless with `chd` in the CD drive and `script`
+    as the autoboot Lua script. `env` is added to the environment. Returns the CompletedProcess
+    (stdout/stderr captured as text). MAME_DIR comes from the DDR_MAME environment variable.
+    """
     cmd = [os.path.join(MAME_DIR, "ksys573.exe"), "ddrshine", "-cdrom", chd, "-nvram_directory", nvram,
            "-snapshot_directory", snaps, "-video", "none", "-nothrottle", "-sound", "none",
            "-skip_gameinfo", "-snapname", "%i", "-autoboot_script", script]
@@ -35,6 +49,9 @@ def mame(chd, nvram, snaps, script, env, timeout=3600):
 
 
 def cmd_install(args):
+    """`install --chd DVD.chd`: install the SuperDisc DVD's 5thMIX (10 presses of menu-right)
+    on a fresh machine and keep the resulting NVRAM in Source/mame/nvram-installed/.
+    """
     nv = os.path.join(OUT, "nvram-installed")
     shutil.rmtree(nv, ignore_errors=True)
     # install.lua is DDRShine's tools/mame/lua/install.lua (SuperDisc installer driver)
@@ -46,6 +63,11 @@ def cmd_install(args):
 
 
 def cmd_run(args):
+    """`run --chd ... --name NAME`: copy the installed NVRAM, boot with TEST held 8 s, apply the
+    RAM patch (--patch), coin up, reach Select Music, follow --moves, log every second.
+    Writes Source/mame/NAME/log.txt, snap/*.png and (with Pillow) sheet.png, and prints the
+    "wt:" lines that matter.
+    """
     out = os.path.join(OUT, args.name)
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out)
@@ -83,6 +105,7 @@ def cmd_run(args):
 
 
 def main():
+    """Command-line entry point: `install` or `run`."""
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
     i = sub.add_parser("install")

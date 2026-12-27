@@ -17,7 +17,26 @@ Game data comes from the stock discs under Source/ unless overridden per game:
   --title G=TEXT     the menu title
   --folder G=NAME    the disc folder (3 letters, as long as DAT)
 Every literal CD path in an onboard image must exist on the disc, or the build stops: that
-catches a patched program whose files weren't supplied.
+catches a patched program whose files weren't supplied. Paths in folders that aren't on the disc
+at all (5thMIX's two /MOV/4THMOV*.SBS strings) are only listed as "unplaced_paths" in the report.
+
+What `build` does, in order: read the onboard image, rename the CD folder if --folder asks,
+point "game.dat" and "/CARD.DAT" at IN/5G and IN/5C (cdpaths.name_images), reseal checksum.dat,
+write the installer menu into PSX.EXE (installer.write_menu), repoint its default image
+(0x80300454, /cdrom/IN/8G -> /cdrom/IN/5G), add the graphical menu unless --text-menu, store the
+EXE under four boot names, write the ISO (identical files stored once), then the CHD (chdman
+createcd) and a .json report next to the ISO.
+
+Outputs for --out X.iso: X.iso, X.chd (unless --no-chd), X.json. (The .cue comes from
+build5thfix.py.) Console output ends like:
+     0 DDR 5thMIX FIX               /cdrom/IN/5G /cdrom/IN/5C
+       5th: folders {'DAT': 251}; game.dat -> IN/5G x1, /CARD.DAT -> IN/5C x3; checksum.dat resealed; ...
+    wrote ...DDR5thMixFix.iso (261.8 MB) and ...DDR5thMixFix.chd
+    fits: CD-R 74 min (650 MB), ...
+
+Environment: DDRFIX_MAME (folder with chdman.exe, default H:\\Github\\mame), DDRFIX_SUPERDISC (the
+SuperDisc DVD image or a PSX.EXE; else Source/superdisc/PSX.EXE, else DDRShine's DVD image).
+Pillow and numpy are needed for the graphical menu only.
 
 Based on DDRShine's disc builder (H:/Github/DDRShine/tools/builds.py make_disc, docs/superdisc.md).
 """
@@ -44,9 +63,11 @@ MAME_DIR = os.environ.get("DDRFIX_MAME", r"H:\Github\mame")
 DVD_CANDIDATES = [os.environ.get("DDRFIX_SUPERDISC", ""), os.path.join(SOURCE, "superdisc", "PSX.EXE"),
                   r"H:\Github\DDRShine\Source\clarity-with-stage2-dvd.iso"]
 BOOT_NAMES = ("PSX.EXE", "QSY.DXD", "SSW.BXF", "TSV.AXG")
-DEFAULT_IMAGE = 0x80300454          # the installer's default image path ("/cdrom/IN/8G", 16 bytes)
+DEFAULT_IMAGE = 0x80300454          # the installer's default image path ("/cdrom/IN/8G", 16 bytes);
+                                    # opened at start-up, ERROR 113 if missing, so it is repointed
 
 SECTOR = 2048
+# capacities in 2048-byte sectors
 MEDIA = [("CD-R 74 min (650 MB)", 333000), ("CD-R 80 min (700 MB)", 360000),
          ("CD-R 90 min (800 MB)", 405000), ("CD-R 99 min (870 MB)", 445500),
          ("DVD-R single layer (4.7 GB)", 2295104)]
@@ -65,6 +86,9 @@ BANNER_RGB = {"5th": (40, 120, 70)}
 
 
 def source_path(rel):
+    """Absolute path of `rel` under Source/; a .bin is converted (once) to a 2048-byte .iso in
+    Source/work/ and that .iso's path is returned instead.
+    """
     p = os.path.join(SOURCE, rel)
     if p.lower().endswith(".bin"):
         return bin_to_iso(p)
@@ -89,6 +113,10 @@ def bin_to_iso(path):
 
 
 def superdisc_exe():
+    """The SuperDisc installer's PSX.EXE bytes, from the first of DVD_CANDIDATES that exists:
+    $DDRFIX_SUPERDISC (a DVD image or a PSX.EXE), Source/superdisc/PSX.EXE, then DDRShine's DVD
+    image. Raises SystemExit if none is found.
+    """
     for c in DVD_CANDIDATES:
         if not c or not os.path.exists(c):
             continue
@@ -104,6 +132,7 @@ def superdisc_exe():
 
 
 def _kv(pairs, games):
+    """Parse repeated GAME=VALUE options into {game: value}; SystemExit on an unknown game."""
     out = {}
     for p in pairs or []:
         g, _, v = p.partition("=")
@@ -125,6 +154,7 @@ def read_image(spec):
 
 
 def dir_files(d):
+    """{UPPERCASE NAME: ("file", path)} for the plain files directly in folder `d`."""
     out = {}
     for name in sorted(os.listdir(d)):
         p = os.path.join(d, name)
@@ -134,7 +164,14 @@ def dir_files(d):
 
 
 def plan(game_ids, over):
-    """-> (menu, files, report). files: {disc path: isowrite source}."""
+    """Work out the disc without writing it.
+
+    Inputs: game ids (["5th"]) and the per-game overrides parsed from the command line
+    (over = {"onboard": {...}, "card": {...}, "cd": {...}, "cd_add": {...}, "title": {...},
+    "folder": {...}}). Output: (menu, files, report): menu = [(title, onboard path, card path)]
+    for installer.write_menu; files = {disc path: isowrite source}; report = one dict per game
+    (folders, patches made, literal path counts) for the .json. Raises SystemExit on a missing
+    or inconsistent input."""
     menu, files, report = [], {}, []
     used_folders = {}
     for gid in game_ids:
@@ -223,6 +260,7 @@ def plan(game_ids, over):
 
 
 def same_bytes(a, b):
+    """True if two isowrite sources hold identical bytes (compares size, then MD5)."""
     if a == b:
         return True
     if _size(a) != _size(b):
@@ -232,10 +270,19 @@ def same_bytes(a, b):
 
 
 def _size(src):
+    """Size in bytes of an isowrite source tuple."""
     return src[3] if src[0] == "iso" else os.path.getsize(src[1]) if src[0] == "file" else len(src[1])
 
 
 def menu_exe(menu, style="graphical", header="DDR FIX", game_ids=(), video=None):
+    """The installer EXE for this disc.
+
+    Writes the menu table (installer.write_menu), repoints the installer's default image string at
+    0x80300454 from /cdrom/IN/8G to the first entry's onboard image, and, for style
+    "graphical", adds the graphical menu (fancymenu.install) with a banner per entry and a
+    background video. video=None uses the generated default (cached in Source/work/), "none"
+    leaves it out, anything else is a video file or PNG folder. Returns the EXE bytes.
+    """
     exe = bytearray(superdisc_exe())
     exe = installer.write_menu(exe, menu)
     # the installer opens its default image (/cdrom/IN/8G) at start-up and stops with ERROR 113
@@ -273,6 +320,10 @@ def menu_exe(menu, style="graphical", header="DDR FIX", game_ids=(), video=None)
 
 def build(out_iso, game_ids, over, style="graphical", chd=True, volume="DDRFIX", header="DDR FIX",
           video=None):
+    """Plan the disc, make the installer EXE, write the ISO (and the CHD unless chd=False) and
+    the .json report next to it. Returns the report dict (iso, sectors, bytes, menu, menu_style,
+    games, fits, chd).
+    """
     menu, files, report = plan(game_ids, over)
     exe = menu_exe(menu, style, header, game_ids, video)
     for n in BOOT_NAMES:
@@ -283,6 +334,7 @@ def build(out_iso, game_ids, over, style="graphical", chd=True, volume="DDRFIX",
         files["CARD.DAT"] = ("bytes", b"")
 
     def key(p):         # root files, then the game folders, then the images
+        """Disc order: root files first, then the game folders, then IN/."""
         top = p.split("/")[0] if "/" in p else ""
         return (0 if not top else 2 if top == "IN" else 1, p)
     ordered = {p: files[p] for p in sorted(files, key=key)}
@@ -304,12 +356,17 @@ def build(out_iso, game_ids, over, style="graphical", chd=True, volume="DDRFIX",
 
 
 def fits(sectors):
+    """{media name: True if `sectors` fit} for each entry in MEDIA."""
     return {name: sectors <= cap for name, cap in MEDIA}
 
 
 def size_report(game_ids, over):
+    """Print an estimate of the disc size per top folder and the room left on each medium.
+    It is an estimate (fixed allowance for the installer and directories); `build` gives the
+    exact figure.
+    """
     menu, files, report = plan(game_ids, over)
-    exe_sz = 330 * 1024 + 0xE0000
+    exe_sz = 330 * 1024 + 0xE0000       # PSX.EXE (~330 KB) + the graphical menu's 0xE0000 prefix
     per = {}
     for p, src in files.items():
         top = p.split("/")[0]
@@ -323,6 +380,7 @@ def size_report(game_ids, over):
 
 
 def main():
+    """Command-line entry point for `build` and `size`."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("build", "size"):

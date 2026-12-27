@@ -1,14 +1,27 @@
 """Point a 573 game's flash image at its own files on a shared installer disc.
 
-5thMIX reads its CD data by ISO 9660 path, from plain strings in the game program (stored
-uncompressed in the onboard flash image): "/DAT/" (2: a prefix the program appends names to).
-A game can be given its own folder on a shared disc; renames keep the length, so only bytes
-inside the strings change.
+5thMIX reads its CD data by ISO 9660 path, from plain strings stored uncompressed in the onboard
+flash image: "/DAT/" (2 copies, at GAME.DAT 0x677e4 in the program and 0x157318; a prefix the
+program appends names to). A game can be given its own folder on a shared disc; renames keep the
+length, so only bytes inside the strings change. This disc keeps the folder name DAT, so
+rename_folder is not used for 5thMIX (it is kept for --folder).
 
 Two more strings name the images, as the SuperDisc DVD's own images do:
   boot shell   "/cdrom/game.dat"  (the shell's CD -> flash install path)  -> "/cdrom/IN/5G"
+               (1 copy; "game.dat" is at GAME.DAT 0xC43)
   program      "/CARD.DAT"        (test menu: rewrite the PC card from CD)  -> "/IN/5C"
+               (3 copies in the image: 0x5f874, 0x635f0, 0x153518)
 They aren't used for a normal boot from flash, but keeping them right keeps those paths working.
+A rename may shorten a string but never lengthen it; the rest is NUL-padded.
+
+It also holds the onboard checksum.dat reseal used by makedisc.py (has_checksum,
+onboard_sealed, reseal_onboard), built on tools/disc/checksum.py.
+
+Library use:
+    import cdpaths
+    cdpaths.name_images(img, "IN/5G", "IN/5C")   # {'game.dat': 1, '/CARD.DAT': 3} on 5thMIX
+    if cdpaths.has_checksum(img) and not cdpaths.onboard_sealed(img):
+        cdpaths.reseal_onboard(img)
 """
 import re
 
@@ -27,7 +40,9 @@ def rename_folder(img: bytearray, old: str, new: str) -> int:
 
 
 def _put_name(img: bytearray, pattern: bytes, prefix: bytes, name: str) -> int:
-    """Replace NUL-terminated pattern (keeping prefix) with prefix+name, NUL-padded."""
+    """Replace every NUL-terminated `pattern` with prefix+name, NUL-padded to the same length.
+    Returns how many copies were replaced (0 if the pattern is absent, e.g. already renamed).
+    Raises ValueError if the new name doesn't fit."""
     new = prefix + name.encode()
     if len(new) > len(pattern) - 1:
         raise ValueError(f"{name!r} is too long for {pattern!r}")
@@ -49,8 +64,12 @@ PATH_RE = re.compile(rb"/([A-Z0-9_]{1,8})/([A-Z0-9_]{1,8}\.[A-Z0-9]{1,3})\0")
 
 
 def literal_paths(img: bytes) -> set:
-    """Every literal 'DIR/FILE.EXT' CD path in the image (5thMIX builds its names at run time,
-    so it has none)."""
+    """Every literal 'DIR/FILE.EXT' CD path in the image.
+
+    5thMIX builds its DAT names at run time, so none of them appear. The user's GAME.DAT does
+    hold two literal paths, /MOV/4THMOV.SBS and /MOV/4THMOVB.SBS (at 0x5c7d4 and 0x5c7e4, before
+    the program). There is no MOV folder on the stock 5thMIX CD either, so makedisc reports them
+    as "unplaced_paths" and does not require them; no test so far has shown them being read."""
     return {f"{m.group(1).decode()}/{m.group(2).decode()}" for m in PATH_RE.finditer(img)}
 
 

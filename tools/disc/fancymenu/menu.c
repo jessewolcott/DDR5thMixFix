@@ -1,4 +1,4 @@
-/* Graphical menu for the SuperDisc installer (docs/superdisc.md, "The graphical menu").
+/* Graphical menu for the SuperDisc installer (DDRShine's docs/superdisc.md, "The graphical menu").
  *
  * Built with mipsel-none-elf-gcc into a flat binary linked at MENU_ADDR. tools/disc/fancymenu.py
  * places it, with a data block at DATA_ADDR, in front of PSX.EXE's original code, and points the

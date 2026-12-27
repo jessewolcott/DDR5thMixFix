@@ -3,7 +3,16 @@
 5thMIX gives you 20 seconds on Select Music. When the time runs out, the highlighted song is picked.
 The timer is a hard-coded constant in the program. It is not an operator setting, and nothing on the
 disc outside the program changes it. `tools/wheeltimer.py` changes it to any length up to 546 s, or
-freezes it.
+freezes it. The installer disc ([installer.md](installer.md)) ships with 60 s.
+
+![Select Music in MAME on the fixed disc, timer at 60](images/select-music-60s.png)
+
+*The fixed disc in MAME: Select Music has just opened and the timer reads 60. The highlighted
+song, Abyss, is one of the nine 1st PASS songs ([unlocks.md](unlocks.md)).*
+
+See also: [address-reference.md](address-reference.md#select-music-timer-toolswheeltimerpy) for
+every site in one table, [faq.md](faq.md#can-i-turn-the-timer-off) for using `--freeze` on the
+disc, and [troubleshooting.md](troubleshooting.md#wheeltimerpy) for the tool's errors.
 
 ```
 python tools/wheeltimer.py check "Source/573 - DDR 5th Mix/DDR5thMix.bin"
@@ -14,14 +23,27 @@ python tools/wheeltimer.py apply IN.bin OUT.bin --stock                 # back t
 ```
 
 The input can be the CD image (`.bin` from the `.cue`, or a 2048-byte `.iso`), `GAME.DAT`, or the
-bare PS-X EXE. For a `.bin`, the tool also writes a matching `.cue` next to the output.
+bare PS-X EXE. For a `.bin`, the tool also writes a matching `.cue` next to the output. It can't
+read the finished installer ISO, which has `IN/5G` instead of `GAME.DAT`
+([getting-started.md](getting-started.md#step-5-check-the-result) shows how to check that).
+
+`check` prints, for example:
+
+```
+Source/out/fix/GAME.DAT: flash; Select Music timer: limit 3600 frames = 60 s
+flash checksums: all blocks match
+```
+
+and `apply ... --seconds 60` on the stock `GAME.DAT` prints
+`15 words changed; Select Music timer: limit 3600 frames = 60 s; flash checksums resealed (blocks [6] + 0x7f)`,
+then runs `check` on the output.
 
 ## Where the program is
 
 | What | Where |
 |---|---|
 | Disc | `Source/573 - DDR 5th Mix/DDR5thMix.bin`, one MODE1/2352 track: `GAME.DAT` (16 MB onboard flash image, LBA 119152), `CARD.DAT` (32 MB PC card image, LBA 27), `PSX.EXE` (the boot/installer, LBA 118968), `DAT/` (audio) |
-| Program | `GAME.DAT` 0x60000: PS-X EXE header; code from 0x60800, loaded at 0x80010000, 0xC7800 bytes, entry 0x80017d84 |
+| Program | `GAME.DAT` 0x60000: PS-X EXE header; code from 0x60800, loaded at 0x80010000, 0xC7800 bytes, entry 0x80017d84. File offset = 0x60800 + (address − 0x80010000) |
 | Flash checksums | `GAME.DAT` 0xFE0000, 8 KB `checksum.dat`. On the user's disc every block matches. |
 
 The SuperDisc's 5thMIX (`5G`, which DDRShine has studied) is the same program with 416 bytes
@@ -77,15 +99,18 @@ event mode changes is turned on. The display shows the limit, not 99, so `--free
 limit to 99 s to give the familiar 99. Start still picks a song.
 
 **Flash checksums.** `apply` reseals `checksum.dat` (`tools/flashsum.py`, copied from DDRShine). A
-60 s patch changes block 6, and block 0x7f is rebalanced in its 0xFF padding. On the SuperDisc
-nothing enforces these sums; only the test menu's FLASH ROM CHECK compares them. The 5thMIX CD's
-`PSX.EXE`, however, contains "ichecksum" and "Checksum error ... reinstall CD-ROM", so its installer
-probably checks them. The resealed image passes the same block check (`check` reports "all blocks
-match").
+60 s patch changes block 6, and block 0x7f is rebalanced in its 0xFF padding. On the SuperDisc's
+EXTREME-engine mixes nothing enforces these sums; only the test menu's FLASH ROM CHECK compares
+them. **5thMIX does enforce them:** its flash boot shell checks every block at power-on and stops
+with ERROR 177 "Checksum error ... reinstall CD-ROM" on a mismatch (seen in MAME before the
+builder resealed; [installer.md](installer.md#flash-checksums-matter-on-5thmix)). The resealed
+image passes that check (`check` reports "all blocks match"; the installed disc boots with
+CHECKSUM all OK). The format is in [architecture.md](architecture.md#bootchecksumdat).
 
 **Disc.** `GAME.DAT` is rewritten in place, in the same sectors. Every changed raw sector gets new
 EDC and ECC (`tools/cdimage.py`; the code reproduces the stock sectors exactly). A 60 s patch
-changes 8 sectors.
+changes 8 sectors (LBAs 119593-119596 around the timer code, and 127280, 127283, 127310 and
+127311 in `checksum.dat` and its padding; checked against `Source/out/DDR5thMix-wheel60.bin`).
 
 ## Other timers (not changed)
 
@@ -104,22 +129,31 @@ Select Music.
 
 ## Verified in MAME (2026-12-26)
 
+There are two kinds of test. The first (below) patched the timer in RAM, before the installer
+disc existed. The second installs and boots the finished installer disc with the patch in
+flash: see [installer.md](installer.md#what-was-checked-in-mame). In that one, Select Music
+opened at 60 and counted down to 00 with no input, then picked the highlighted song (Abyss),
+which played.
+
+### The RAM-patch test
+
 The user's own CD can't be booted. Its MAME driver (`ddr5m`) needs the security cassette dump,
 which we don't have. The test instead installs the SuperDisc's stock 5thMIX on DDRShine's `ddrshine`
 machine, using the stock DVD CHD at `H:\Github\DDRShine\Source\agents\voice\newer\dvd.chd`. It then
 applies the same words to RAM after boot (`tools/mame/wheeltimer.lua`, `DDRS_PATCH` from
 `wheeltimer.py lua`), lets the timer run with no input, and logs the counter each second.
+In every run Select Music opened 126.75 emulated seconds after power-on.
 
 | Run | Result | Pictures (`Source/mame/`) |
 |---|---|---|
 | stock | opens showing 20; song picked 22.7 s after the wheel appears (2.7 s intro hold + 20 s) | `stock/sheet.png` |
 | `--seconds 60` | opens showing 60, counts down to 01; song picked 62.7 s after the wheel appears; the song plays | `sec60/sheet.png` |
-| `--freeze` | shows 99 for 4 minutes, counter held at 9; the wheel scrolls (R, R, L); Start at 240 s picks PARANOIA EVOLUTION, which plays | `freeze/sheet.png` |
+| `--freeze` | shows 99 for 4 minutes, counter held at 9; the two R presses (P1 Button 2) move the wheel (song 97 → 93 → 92), the L press (P1 Button 1) doesn't; Start at 240 s picks PARANOIA EVOLUTION, which plays | `freeze/sheet.png` |
 
 All three are summarised in `Source/mame/review-wheel-timer.png`.
 
 ```
-python tools/mametest.py install --chd <SuperDisc DVD .chd>
+python tools/mametest.py install --chd <SuperDisc DVD .chd>        # once; MAME folder from DDR_MAME
 python tools/mametest.py run --chd <...> --name sec60 --patch "$(python tools/wheeltimer.py lua --seconds 60)"
 python tools/mametest.py run --chd <...> --name freeze --stop 420 --shot-every 20 \
     --patch "$(python tools/wheeltimer.py lua --freeze)" --moves "10:R,12:R,14:L,240:S"
@@ -134,12 +168,14 @@ The file-level patch was checked with tools only, not booted:
 
 ## Not verified / open questions
 
-- **The patched CD has not been booted anywhere.** It has not run in MAME (no cassette) or on
-  hardware. It is not known whether the CD installer accepts it (it checks checksums; we reseal
-  them).
+- **The patched 5thMIX CD (`wheeltimer.py apply` on the `.bin`) has not been booted anywhere.**
+  It can't run in MAME (its installer needs the security cassette) and hasn't been tried on
+  hardware. The same patched program does run: the installer disc installs and boots it in
+  MAME. What's untested is 5thMIX's own CD installer with the patched `.bin`.
 - **Applying it on a real cabinet.** To use a patched CD there, 5thMIX has to be reinstalled from it,
   because the game runs from onboard flash. Use the cabinet's normal CD install path: the
-  installer's messages mention DIP-SW 4 and an installation cassette.
+  installer's messages mention DIP-SW 4 and an installation cassette. The installer disc is the
+  tested route ([installer.md](installer.md)). Nothing has been run on a real cabinet yet.
 - **Later stages, 2-player and event mode on top of the patch.** Only the first stage of a 1-player
   credit was run. Every Select Music visit uses the same function, so the others should behave the
   same way.

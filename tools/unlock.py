@@ -25,7 +25,18 @@ they just no longer change what is shown.
 
 IMAGE / IN / OUT: GAME.DAT (16 MB onboard flash image) or the bare PS-X EXE program. The flash
 checksums (boot/checksum.dat) are resealed with tools/flashsum.py; 5thMIX's boot shell refuses
-a mismatch with ERROR 177 (seen in MAME).
+a mismatch with ERROR 177 (seen in MAME). Unlike tools/wheeltimer.py, this tool does not take a
+CD image (.bin/.iso): extract GAME.DAT first (docs/getting-started.md shows how).
+
+Examples:
+    python tools/unlock.py check Source/out/fix/GAME.DAT
+        1st PASS getter: unlocked
+        flash checksums: all blocks match
+    python tools/unlock.py apply Source/out/fix/GAME_60.DAT Source/out/fix/GAME.DAT
+        Source/out/fix/GAME.DAT -> unlocked      (then the nine songs, one per line)
+    python tools/unlock.py apply Source/out/fix/GAME.DAT Source/out/fix/GAME_locked.DAT --stock
+
+The two words are listed with every other patched address in docs/address-reference.md.
 """
 import argparse
 import os
@@ -56,7 +67,8 @@ SONGS = [  # unlock index, mdb code, title / artist (BPM)
 
 
 def base_of(img) -> int:
-    """File offset of the program's load address 0x80010000."""
+    """File offset of the program's load address 0x80010000: 0x800 for a bare PS-X EXE,
+    0x60800 for a 16 MB GAME.DAT. Raises SystemExit for anything else."""
     if img[:8] == b"PS-X EXE":
         return 0x800
     if len(img) == 16 << 20 and img[PROG_IN_GAMEDAT:PROG_IN_GAMEDAT + 8] == b"PS-X EXE":
@@ -65,6 +77,9 @@ def base_of(img) -> int:
 
 
 def state(img) -> str:
+    """'stock', 'unlocked', or 'unknown: <words>' for the two getter words in `img`
+    (GAME.DAT or a bare PS-X EXE, as bytes).
+    """
     b = base_of(img)
     words = [struct.unpack_from("<I", img, b + a - LOAD)[0] for a, _, _ in SITES]
     if words == [s for _, s, _ in SITES]:
@@ -75,17 +90,26 @@ def state(img) -> str:
 
 
 def apply(img: bytearray, unlocked=True):
+    """Patch `img` (bytearray, GAME.DAT or PS-X EXE) in place.
+
+    unlocked=True writes the two unlocked words, False puts the stock words back. Refuses
+    (SystemExit) if the getter holds anything other than the stock or unlocked words. For GAME.DAT
+    with a valid checksum.dat, reseals the onboard block sums afterwards. Returns None.
+    """
     st = state(img)
     if st.startswith("unknown"):
         raise SystemExit(f"unexpected words at the unlock getter ({st}); not 5thMIX GCA27JAA?")
     b = base_of(img)
     for a, s, u in SITES:
         struct.pack_into("<I", img, b + a - LOAD, u if unlocked else s)
-    if b != 0x800 and flashsum.present(img):
+    if b != 0x800 and flashsum.present(img):      # GAME.DAT (not a bare EXE) with a checksum.dat
         flashsum.reseal_onboard(img)
 
 
 def main():
+    """Command-line entry point: `check IMAGE` prints the getter state and checksum status;
+    `apply SRC DST [--stock]` writes the patched file and lists the nine songs.
+    """
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("check")

@@ -45,6 +45,10 @@ The disc is about 262 MB, so it fits on any CD-R. Want a different timer? Use
 [docs/installer.md](docs/installer.md), including burning and the cabinet install
 (DIP 4 off to install, on to play, hold TEST on the first boot).
 
+First time? [docs/getting-started.md](docs/getting-started.md) goes from an empty clone to a
+burned disc, with what each command should print. If something breaks, try
+[docs/troubleshooting.md](docs/troubleshooting.md).
+
 ## The fixes
 
 | Fix | What it changes | Tool | Docs |
@@ -73,6 +77,9 @@ the password. The pass also opens hidden characters: character select gets a sev
 
 ![Character select, stock (left) and fixed (right)](docs/images/character-select-stock-vs-fixed.png)
 
+*Character select in MAME: stock on the left, fixed on the right, with a seventh character (top
+row, fourth). I haven't confirmed which one it is yet.*
+
 ## How I know it works
 
 All in MAME, on the System 573 machine from my DDRShine project, with an empty flash every time:
@@ -88,15 +95,37 @@ All in MAME, on the System 573 machine from my DDRShine project, with an empty f
 **Not tested yet:** a real cabinet. Everything above is MAME. If you burn it and try it, I'd love to
 hear how it goes. [docs/installer.md](docs/installer.md#not-verified-open-questions) lists what's
 still unconfirmed: real CD drives, the graphical menu on real hardware, and whether your security
-cassette matters.
+cassette matters. One more for my own cabinet: it has a Dallas DS1225AB (8 KB of NVSRAM, no
+clock) where the M48T58 timekeeper should be, and I haven't tested how 5thMIX copes with a clock
+that doesn't tick.
+
+## Questions
+
+The short versions; [docs/faq.md](docs/faq.md) has the rest.
+
+- **Real cabinet?** Not yet. MAME only so far.
+- **Another timer length?** `python tools/disc/build5thfix.py --seconds 90` (1 to 546; the
+  display tops out at 99). No timer at all is `wheeltimer.py --freeze`, by hand.
+- **Keep the 1st PASS locked?** `--no-unlock`.
+- **Back to stock?** Install from your original 5thMIX CD like always.
+- **Which character is the seventh slot?** RemyWiki says the pass opens NAOKI and N.M.R; I haven't
+  checked which one shows up.
+- **Can I have the disc image?** No. Bring your own CD.
 
 ## Docs
 
 | Doc | What's in it |
 |---|---|
+| [docs/getting-started.md](docs/getting-started.md) | Start here: what you need, the `Source/` layout, every step from an empty clone to a burned disc, with expected output and timings |
 | [docs/installer.md](docs/installer.md) | Building the disc (one command or step by step), what's on it, how the installer and the run-from-disc trick work, size budget, burning, cabinet install, every MAME run |
 | [docs/wheel-timer.md](docs/wheel-timer.md) | How Select Music counts down: the frame counter, the 15 places the limit lives, event mode's freeze, the other screens' timers (15 s style and character select), what the tool patches |
 | [docs/unlocks.md](docs/unlocks.md) | The 1st PASS: the songs, how the stock game unlocks them (password and all), the unlock mask, the two-word patch and why it's done that way, what the SuperDisc's 5thMIX changed |
+| [docs/architecture.md](docs/architecture.md) | How the pieces fit: the pipeline from CD to tested disc, every module, and the formats (CD sectors and EDC/ECC, `GAME.DAT`, PS-X EXE, `checksum.dat`, the installer menu, the CD paths) |
+| [docs/address-reference.md](docs/address-reference.md) | Every patched address, word and constant in one place, with what it does |
+| [docs/troubleshooting.md](docs/troubleshooting.md) | Every error and pitfall seen: ERROR 177/113/151, tool messages, build problems, MAME warnings, the test harnesses' button quirks |
+| [docs/faq.md](docs/faq.md) | Real cabinet, other timer lengths, freezing, keeping songs locked, going back to stock, the seventh character, the DS1225AB question |
+| [docs/glossary.md](docs/glossary.md) | 573 and DDR terms used in the docs and code |
+| [CHANGELOG.md](CHANGELOG.md) | What changed, commit by commit |
 
 ## Tools
 
@@ -107,8 +136,12 @@ cassette matters.
 | `tools/unlock.py` | `apply` opens the 1st PASS in a `GAME.DAT`; `check` reports whether an image has it |
 | `tools/cdimage.py` | Replaces a file in place in a MODE1/2352 `.bin` or `.iso`, recomputing each sector's EDC/ECC |
 | `tools/flashsum.py` | Recomputes `checksum.dat`, so the boot CHECKSUM screen stays all OK |
-| `tools/disc/` | The installer disc builder (`makedisc.py`), ISO reader and writer, the SuperDisc menu (`installer.py`, `fancymenu.py`), MAME install and boot tests |
-| `tools/mametest.py`, `tools/mame/` | MAME timer tests |
+| `tools/disc/` | The installer disc builder (`makedisc.py`, `cdpaths.py`), ISO reader and writer, the SuperDisc menu (`installer.py`, `fancymenu.py`, `mdecvid.py`), the MAME install-and-boot test (`mametest.py`, `lua/`) |
+| `tools/mametest.py`, `tools/mame/` | The MAME timer test that patches the SuperDisc's 5thMIX in RAM (`wheeltimer.py lua` makes the patch string) |
+
+The command-line tools take `--help` (`installer.py`, `fancymenu.py` and `mdecvid.py` print
+their usage when run without arguments), and every module starts with a docstring that explains
+it, with examples. [docs/architecture.md](docs/architecture.md#modules) has the full list.
 
 ## Thanks
 

@@ -1,12 +1,18 @@
 """Copied from DDRShine (H:/Github/DDRShine/tools/disc/checksum.py) for the installer-disc builder,
-unchanged except this note. On 5thMIX the flash boot shell DOES act on these sums (ERROR 177 in
+unchanged except this note and the docstrings. On 5thMIX the flash boot shell DOES act on these sums (ERROR 177 in
 MAME when an image is patched and not resealed; see docs/installer.md).
 
-boot/checksum.dat: per-128 KB-block flash checksums. Only the test menu's FLASH ROM CHECK
-(FUN_80039a6c) compares them; nothing enforces them at boot or install (the shipped PRO image
-already fails 12 blocks). The flash boot shell reads the file from the fixed address 0xFE0000
-and starts the same check, but its result code is unreachable and the check is dropped after
-one frame. Details and MAME evidence: docs/disc-map.md, "boot/checksum.dat".
+boot/checksum.dat: per-128 KB-block flash checksums. The paragraph below is DDRShine's finding
+for the EXTREME-engine SuperDisc images it studied, not for 5thMIX: there, only the test menu's
+FLASH ROM CHECK (FUN_80039a6c in that program) compares them; nothing enforces them at boot or
+install (DDRShine's shipped PRO image already fails 12 blocks). The flash boot shell reads the
+file from the fixed address 0xFE0000 and starts the same check, but its result code is
+unreachable and the check is dropped after one frame. Details and MAME evidence: DDRShine's
+docs/disc-map.md, "boot/checksum.dat". 5thMIX's own boot shell does stop on a mismatch
+(ERROR 177), which is why this repo always reseals.
+
+Used here by tools/disc/cdpaths.py (constants, block_sum, _get_entry/_set_entry, _balance,
+self_check). tools/flashsum.py is a trimmed copy of the same code for the top-level tools.
 
 File (8 KB): 16-byte header ("C1", onboard block count 0x80, card block count 0xe0),
 then 4 bytes per block at 0x10 + index*4: [sum_lo lane0, sum_lo lane1, sum_hi lane0, sum_hi lane1].
@@ -30,26 +36,35 @@ def card_blocks(ck) -> range:
 
 
 def fold(v: int) -> int:
+    """End-around-carry fold of an integer sum to 16 bits."""
     while v > 0xFFFF:
         v = (v & 0xFFFF) + (v >> 16)
     return v
 
 
 def block_sum(img, offset: int, lane: int, skip: int = 0) -> int:
+    """The sum of one lane (0 = even bytes, 1 = odd bytes) of the 128 KB block at `offset`,
+    skipping the first `skip` bytes (0x20 for onboard block 0).
+    """
     return fold(sum(img[offset + lane + skip:offset + BLOCK:2]))
 
 
 def index_of(block: int) -> int:
+    """Byte offset (from 0x10) of a block's 4-byte entry: block*4 for onboard blocks,
+    (block - 0x380)*4 for card blocks 0x400 and up.
+    """
     return block * 4 if block < 0x400 else (block - 0x380) * 4
 
 
 def _set_entry(ck: bytearray, block: int, lane: int, value: int):
+    """Store the 16-bit sum `value` for (block, lane) in checksum.dat `ck`."""
     i = 0x10 + index_of(block)
     ck[i + lane] = value & 0xFF
     ck[i + 2 + lane] = value >> 8
 
 
 def _get_entry(ck, block, lane):
+    """The 16-bit sum stored in checksum.dat `ck` for (block, lane)."""
     i = 0x10 + index_of(block)
     return ck[i + 2 + lane] << 8 | ck[i + lane]
 
@@ -87,6 +102,7 @@ def verify(onboard, card, ck) -> list:
 
 
 def self_check(ck) -> bool:
+    """True if checksum.dat `ck` passes its own check (even and odd folded sums both 1)."""
     return fold(sum(ck[0::2])) == 1 and fold(sum(ck[1::2])) == 1
 
 

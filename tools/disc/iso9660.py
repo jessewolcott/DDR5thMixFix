@@ -1,4 +1,14 @@
-"""Copied from DDRShine (H:/Github/DDRShine/tools/disc/iso9660.py) for the installer-disc builder; unchanged except this note.
+"""Copied from DDRShine (H:/Github/DDRShine/tools/disc/iso9660.py) for the installer-disc builder; unchanged except this note
+and its docstrings. Here it reads files from the 2048-byte .iso that makedisc.py makes from the
+user's .bin (GAME.DAT, CARD.DAT) and from the SuperDisc DVD image (PSX.EXE):
+
+    from iso9660 import Iso
+    iso = Iso("Source/work/DDR5thMix.iso")       # opened read/write: don't point it at an original
+    game = iso.read_file("GAME.DAT")
+    iso.close()
+
+add_files and pad_for_directory_reads are DDRShine features (EXTREME-engine discs) that this
+repo doesn't use.
 
 Minimal ISO 9660 reader/patcher: find a file's extent and replace its contents in place.
 
@@ -12,7 +22,12 @@ SECTOR = 2048
 
 
 class Iso:
+    """An ISO 9660 image (2048-byte sectors) opened read/write. Finds files by path and can
+    replace a file's contents (see the module docstring). Note: it always opens 'r+b', so the
+    file must be writable even for reads.
+    """
     def __init__(self, path: str):
+        """Open `path` and read the primary volume descriptor's root directory record."""
         self.path = path
         self.f = open(path, "r+b")
         pvd = self._read(16, 1)
@@ -20,10 +35,12 @@ class Iso:
         self.root = pvd[156:156 + 34]
 
     def _read(self, lba, count):
+        """`count` raw 2048-byte sectors from `lba`."""
         self.f.seek(lba * SECTOR)
         return self.f.read(count * SECTOR)
 
     def _records(self, lba, size):
+        """Yield (file offset of the record, record bytes) for each record of a directory."""
         data = self._read(lba, (size + SECTOR - 1) // SECTOR)
         pos = 0
         while pos < size:
@@ -51,10 +68,14 @@ class Iso:
         raise FileNotFoundError(path)
 
     def read_file(self, path: str) -> bytes:
+        """The bytes of the file at `path` (e.g. 'GAME.DAT' or 'DAT/XXXX.DAT')."""
         _, lba, size = self.find(path)
         return self._read(lba, (size + SECTOR - 1) // SECTOR)[:size]
 
     def replace(self, path: str, data: bytes):
+        """Write `data` as the new contents of `path`: in place if it fits the old sectors,
+        else appended at the end. Updates the directory record. Returns the file's LBA.
+        """
         rec_off, lba, size = self.find(path)
         capacity = (size + SECTOR - 1) // SECTOR * SECTOR
         if len(data) > capacity:
@@ -72,14 +93,17 @@ class Iso:
         return lba
 
     def _set_volume_size(self, sectors):
+        """Write the volume space size (both byte orders) into the PVD."""
         self.f.seek(16 * SECTOR + 80)
         self.f.write(struct.pack("<I", sectors) + struct.pack(">I", sectors))
 
     def close(self):
+        """Close the image file."""
         self.f.close()
 
 
 def _both32(v):
+    """A u32 in both-endian ISO 9660 form (little-endian then big-endian)."""
     return struct.pack("<I", v) + struct.pack(">I", v)
 
 
@@ -99,6 +123,7 @@ def _record(name: bytes, lba: int, size: int, template: bytes, is_dir=False) -> 
 
 
 def _iso_key(rec: bytes):
+    """Sort key for directory records: '.' and '..' first, then by name without ';1'."""
     name = rec[33:33 + rec[32]]
     if name in (b"\0", b"\1"):
         return (0, name)
@@ -149,6 +174,7 @@ def add_files(iso: "Iso", dir_path: str, files: dict):
 
 
 def _fix_path_tables(iso: "Iso", old_lba: int, new_lba: int):
+    """Point every path table entry that names directory `old_lba` at `new_lba`."""
     pvd = iso._read(16, 1)
     size = struct.unpack_from("<I", pvd, 132)[0]
     for off, fmt in ((140, "<I"), (144, "<I"), (148, ">I"), (152, ">I")):
@@ -186,7 +212,7 @@ def directories(iso: "Iso"):
 
 def pad_for_directory_reads(iso: "Iso", sectors: int) -> int:
     """The EXTREME program reads a fixed number of sectors of every directory (12 stock, 32 with
-    tools/patch/filetable.py). Extend the image with zeros so that every such read stays inside
+    DDRShine's tools/patch/filetable.py). Not used in this repo. Extend the image with zeros so that every such read stays inside
     it. Returns the number of sectors added."""
     need = max(lba + sectors for _, lba, _ in directories(iso))
     iso.f.seek(0, 2)

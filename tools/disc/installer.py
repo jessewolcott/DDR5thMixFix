@@ -1,6 +1,7 @@
-"""Copied from DDRShine (H:/Github/DDRShine/tools/disc/installer.py) for the installer-disc builder; unchanged except this note.
+"""Copied from DDRShine (H:/Github/DDRShine/tools/disc/installer.py) for the installer-disc builder; unchanged except this note
+and its docstrings.
 
-The SuperDisc installer's mix menu (PSX.EXE on the DVD; docs/superdisc.md).
+The SuperDisc installer's mix menu (PSX.EXE on the DVD; DDRShine's docs/superdisc.md).
 
 The installer is a PS-X EXE loaded at 0x80300000. Its menu (the routine at 0x80317c08, called
 from 0x8030baec) walks a table of 12-byte entries {title, onboard image, PC card image or 0}:
@@ -15,6 +16,12 @@ the three count immediates (slti 13 at 0x80317efc; the wrap value 12 at 0x80317f
 0x80318024). Rows are drawn at y = 0x39 + 9*i above the footer at y = 0xcf, so at most 16.
 
     python tools/disc/installer.py list [EXE]
+        lists the menu table of an installer EXE. Without EXE it reads PSX.EXE from
+        $DDRSHINE_SOURCE/clarity-with-stage2-dvd.iso, else Source/clarity-with-stage2-dvd.iso
+        (which this repo doesn't normally have), so pass Source/superdisc/PSX.EXE here.
+
+makedisc.py uses write_menu (one entry: "DDR 5thMIX FIX", /cdrom/IN/5G, /cdrom/IN/5C) and
+mametest.py uses presses_for. docs/address-reference.md lists the installer addresses.
 """
 import struct
 import sys
@@ -39,18 +46,22 @@ PATH_MAX = 15
 
 
 def _o(a):
+    """File offset in PSX.EXE of RAM address `a` (load address 0x80300000, 0x800-byte header)."""
     return a - LOAD + HDR
 
 
 def _w(exe, a):
+    """The u32 at RAM address `a` of the EXE."""
     return struct.unpack_from("<I", exe, _o(a))[0]
 
 
 def _put(exe, a, w):
+    """Store the u32 `w` at RAM address `a` of the EXE (bytearray)."""
     struct.pack_into("<I", exe, _o(a), w)
 
 
 def _str(exe, a):
+    """The NUL-terminated latin-1 string at RAM address `a`, or None for a null pointer."""
     if a == 0:
         return None
     o = _o(a)
@@ -72,6 +83,7 @@ def table(exe) -> list:
 
 
 def check_stock(exe):
+    """Raise ValueError unless the menu code words are the SuperDisc DVD installer's stock words."""
     bad = {hex(a): hex(_w(exe, a)) for a, w in STOCK_WORDS.items() if _w(exe, a) != w}
     if bad:
         raise ValueError(f"installer: not the SuperDisc DVD installer ({bad})")
@@ -101,6 +113,9 @@ def write_menu(exe: bytearray, entries: list) -> bytearray:
     placed = {}
 
     def place(s):
+        """Put string `s` (NUL-terminated, word-aligned) in the first free region; reuse an
+        identical string already placed. Returns its RAM address (0 for None).
+        """
         if s is None:
             return 0
         if s in placed:
@@ -128,11 +143,13 @@ def write_menu(exe: bytearray, entries: list) -> bytearray:
 
 
 def presses_for(index: int, count: int) -> int:
-    """Presses of the 1P menu button (P1 Button 2, which steps the cursor back) to reach index."""
+    """Presses of the 1P menu button (P1 Button 2, which steps the cursor back) to reach index.
+    With one entry (this disc) it is 0 for entry 0."""
     return (count - index) % count
 
 
 def main(argv):
+    """`installer.py list [EXE]`: print the menu table of an installer EXE (default: the DVD's)."""
     if not argv or argv[0] != "list":
         raise SystemExit(__doc__)
     if len(argv) > 1:
