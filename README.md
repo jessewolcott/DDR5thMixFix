@@ -73,7 +73,7 @@ burned disc, with what each command should print. If something breaks, try
 
 They sort ahead of everything else with the 1st PASS icon, exactly as if an operator had entered
 the password. The pass also opens hidden characters: character select gets a seventh slot
-(NAOKI or N.M.R., per RemyWiki; [docs/unlocks.md](docs/unlocks.md) has the details).
+(NAOKI for player 1, N.M.R. for player 2; [docs/characters.md](docs/characters.md) has the details).
 
 ![Character select, stock (left) and fixed (right)](docs/images/character-select-stock-vs-fixed.png)
 
@@ -119,6 +119,7 @@ The short versions; [docs/faq.md](docs/faq.md) has the rest.
 | [docs/getting-started.md](docs/getting-started.md) | Start here: what you need, the `Source/` layout, every step from an empty clone to a burned disc, with expected output and timings |
 | [docs/installer.md](docs/installer.md) | Building the disc (one command or step by step), what's on it, how the installer and the run-from-disc trick work, size budget, burning, cabinet install, every MAME run |
 | [docs/wheel-timer.md](docs/wheel-timer.md) | How Select Music counts down: the frame counter, the 15 places the limit lives, event mode's freeze, the other screens' timers (15 s style and character select), what the tool patches |
+| [docs/characters.md](docs/characters.md) | Research notes (work paused): the 14 characters and their files, the shared skeleton and dance moves, the character tables and select screen, and what reskinning or adding a character would take |
 | [docs/unlocks.md](docs/unlocks.md) | The 1st PASS: the songs, how the stock game unlocks them (password and all), the unlock mask, the two-word patch and why it's done that way, what the SuperDisc's 5thMIX changed |
 | [docs/architecture.md](docs/architecture.md) | How the pieces fit: the pipeline from CD to tested disc, every module, and the formats (CD sectors and EDC/ECC, `GAME.DAT`, PS-X EXE, `checksum.dat`, the installer menu, the CD paths) |
 | [docs/address-reference.md](docs/address-reference.md) | Every patched address, word and constant in one place, with what it does |
@@ -132,7 +133,7 @@ The short versions; [docs/faq.md](docs/faq.md) has the rest.
 | Tool | What it does |
 |---|---|
 | `tools/disc/build5thfix.py` | Builds the whole disc in one go: ISO, cue, CHD for MAME, JSON report |
-| `tools/wheeltimer.py` | `apply IN OUT --seconds N` / `--freeze` / `--stock`, `check IMAGE`. Takes the `.bin`, an `.iso`, `GAME.DAT` or the bare program; checks every word before changing it |
+| `tools/wheeltimer.py` | `apply IN OUT --seconds N` / `--freeze` / `--stock`, `check IMAGE`. Optional `--style-seconds` / `--character-seconds` for the 15 s screens before the wheel (left stock on the disc). Takes the `.bin`, an `.iso`, `GAME.DAT` or the bare program; checks every word before changing it |
 | `tools/unlock.py` | `apply` opens the 1st PASS in a `GAME.DAT`; `check` reports whether an image has it |
 | `tools/cdimage.py` | Replaces a file in place in a MODE1/2352 `.bin` or `.iso`, recomputing each sector's EDC/ECC |
 | `tools/flashsum.py` | Recomputes `checksum.dat`, so the boot CHECKSUM screen stays all OK |

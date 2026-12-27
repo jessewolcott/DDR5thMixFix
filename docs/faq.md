@@ -42,6 +42,13 @@ The display only has two digits, so above 99 it shows 99 until fewer than 99 sec
 The value is rounded to whole frames (1/60 s). Stock is 20. Details:
 [wheel-timer.md](wheel-timer.md).
 
+The 15 s SELECT STYLE and SELECT CHARACTER screens before it can be changed the same way, and are
+left at stock unless you ask:
+
+```
+python tools/disc/build5thfix.py --style-seconds 30 --character-seconds 30
+```
+
 ## Can I turn the timer off?
 
 `tools/wheeltimer.py --freeze` holds the timer the way event mode does: it never runs out, and
@@ -85,12 +92,13 @@ reversed on a file: `wheeltimer.py apply IN OUT --stock` and `unlock.py apply IN
 
 ## Which hidden character is the seventh slot?
 
-**Not confirmed.** With the unlock, character select shows a seventh slot that the stock game
-doesn't ([picture](images/character-select-stock-vs-fixed.png)). RemyWiki says the 1st PASS opens
-two hidden characters, NAOKI and N.M.R. The MAME test didn't move the cursor onto the new slot,
-so it isn't known which character it is, or why only one slot appears. The program offers
-"the hidden characters" from `FUN_80091e40` when the unlock mask isn't 0, with two candidates
-(`FUN_80083a98` / `FUN_800a0a4c`); which one shows wasn't traced.
+With the unlock, character select shows a seventh slot that the stock game doesn't
+([picture](images/character-select-stock-vs-fixed.png)). RemyWiki says the 1st PASS opens two
+hidden characters, NAOKI and N.M.R. There is one per player: the seventh slot holds one of them on
+player 1's side and the other on player 2's, which is why only one extra slot appears. The program
+offers them from `FUN_80091e40` when the unlock mask isn't 0 (`FUN_80083a98` / `FUN_800a0a4c`).
+The slot tables say NAOKI is player 1's and N.M.R. player 2's
+([characters.md](characters.md#the-roster)); the MAME test didn't move the cursor onto the slot.
 
 ## My cabinet has a DS1225AB instead of the M48T58. Does that matter?
 
@@ -129,8 +137,11 @@ in MAME, and it hasn't been tried on a cabinet. The installer disc is the tested
 
 ## Does the timer change affect other screens, courses or event mode?
 
-Only Select Music. The 15 s screens before it (style and character select) and other screens
-with 20 s timers use different code and aren't changed ([wheel-timer.md](wheel-timer.md#other-timers-not-changed)).
+Only Select Music, unless you ask. The 15 s screens before it (style and character select) have
+their own timers, which `--style-seconds` and `--character-seconds` change; the shipped disc
+leaves them at 15 ([wheel-timer.md](wheel-timer.md#the-style-and-character-timers-optional)).
+Other screens with 20 s timers use different code and aren't changed
+([wheel-timer.md](wheel-timer.md#other-timers-not-changed)).
 Event mode still freezes Select Music as before. Only the first stage of a one-player credit was
 run in MAME; every Select Music visit uses the same function.
 

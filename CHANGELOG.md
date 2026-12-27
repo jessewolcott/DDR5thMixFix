@@ -5,7 +5,27 @@ disc is always built from your own CD with the current tools.
 
 ## Unreleased
 
-Documentation pass. No change to what the tools do.
+### Style and character select timers (optional)
+
+- `tools/wheeltimer.py`: `--style-seconds N` and `--character-seconds N` change the 15 s timers
+  of SELECT STYLE (`FUN_8009051c`, 7 sites) and SELECT CHARACTER (`FUN_80091fec`, 6 sites). A
+  screen without its option keeps the input image's value; `--stock` now resets all three timers.
+  `check` prints a second line with the two screens. `tools/disc/build5thfix.py` passes both
+  options through. **The shipped disc is unchanged** (60 s wheel, 15 s style and character).
+- Checked in MAME with a 30 s / 45 s test disc (install, boot, both screens time out and move on);
+  that run also confirmed which function is which screen.
+- [faq.md](docs/faq.md): the seventh character slot is one hidden character per player.
+
+### Character research notes
+
+- New [characters.md](docs/characters.md): research only, no tool changes. The roster (14
+  characters, 7 per player), the per-character `.cmd` model and `.cmt` texture, the shared
+  skeleton and motion files, the program tables, and a four-level plan from reskin to a 15th
+  character.
+
+### Documentation pass
+
+No change to what the tools do.
 
 - New docs: [getting-started.md](docs/getting-started.md) (from an empty clone to a burned disc),
   [architecture.md](docs/architecture.md) (pipeline, modules, formats),
