@@ -5,6 +5,10 @@ The timer is a hard-coded constant in the program. It is not an operator setting
 disc outside the program changes it. `tools/wheeltimer.py` changes it to any length up to 546 s, or
 freezes it. The installer disc ([installer.md](installer.md)) ships with 60 s.
 
+The two screens before it, SELECT STYLE and SELECT CHARACTER, have 15 s timers of their own. The
+same tool can change those too (`--style-seconds`, `--character-seconds`), but the shipped disc
+leaves them at stock: see [The style and character timers](#the-style-and-character-timers-optional).
+
 ![Select Music in MAME on the fixed disc, timer at 60](images/select-music-60s.png)
 
 *The fixed disc in MAME: Select Music has just opened and the timer reads 60. The highlighted
@@ -19,7 +23,8 @@ python tools/wheeltimer.py check "Source/573 - DDR 5th Mix/DDR5thMix.bin"
 python tools/wheeltimer.py apply "Source/573 - DDR 5th Mix/DDR5thMix.bin" Source/out/DDR5thMix-wheel60.bin --seconds 60
 python tools/wheeltimer.py apply IN.bin OUT.bin --freeze                # never runs out, shows 99
 python tools/wheeltimer.py apply IN.bin OUT.bin --freeze --seconds 20   # never runs out, shows 20 (not run in MAME)
-python tools/wheeltimer.py apply IN.bin OUT.bin --stock                 # back to 20 s
+python tools/wheeltimer.py apply IN.bin OUT.bin --style-seconds 30 --character-seconds 30
+python tools/wheeltimer.py apply IN.bin OUT.bin --stock                 # every timer back to stock
 ```
 
 The input can be the CD image (`.bin` from the `.cue`, or a 2048-byte `.iso`), `GAME.DAT`, or the
@@ -31,11 +36,12 @@ read the finished installer ISO, which has `IN/5G` instead of `GAME.DAT`
 
 ```
 Source/out/fix/GAME.DAT: flash; Select Music timer: limit 3600 frames = 60 s
+style select timer: stock (900 frames = 15 s); character select timer: stock (900 frames = 15 s)
 flash checksums: all blocks match
 ```
 
 and `apply ... --seconds 60` on the stock `GAME.DAT` prints
-`15 words changed; Select Music timer: limit 3600 frames = 60 s; flash checksums resealed (blocks [6] + 0x7f)`,
+`15 words changed; Select Music limit 3600 frames = 60 s; style stock (900 frames = 15 s); character stock (900 frames = 15 s); flash checksums resealed (blocks [6] + 0x7f)`,
 then runs `check` on the output.
 
 ## Where the program is
@@ -112,20 +118,60 @@ EDC and ECC (`tools/cdimage.py`; the code reproduces the stock sectors exactly).
 changes 8 sectors (LBAs 119593-119596 around the timer code, and 127280, 127283, 127310 and
 127311 in `checksum.dat` and its padding; checked against `Source/out/DDR5thMix-wheel60.bin`).
 
+## The style and character timers (optional)
+
+After Start (and the CAUTION screen) come SELECT STYLE and SELECT CHARACTER, 15 s each, then
+Select Music. Both count the same shared counter (`0x800d8c7c`) against their own hard-coded
+limit, 0x384 = 900 frames, in the same pattern as Select Music: three timer draws (the limit is
+`FUN_80084d74`'s 5th argument), a "counter > limit: leave" test with limit + 1, a
+"counter := limit" once a choice is made, and a final "counter == limit: done". When time runs
+out, the highlighted style or character is taken. Neither screen has 5-second beeps or an
+event-mode freeze.
+
+| Screen | Function | Sites | Notes |
+|---|---|---|---|
+| SELECT STYLE | `FUN_8009051c` | 7 (6 limit, 1 limit + 1) | one extra `slti counter, limit`: time up, take the highlighted style |
+| SELECT CHARACTER | `FUN_80091fec` | 6 (5 limit, 1 limit + 1) | session state 2; loops over both players |
+
+Every address is in [address-reference.md](address-reference.md#style-and-character-select-timers).
+`--style-seconds N` and `--character-seconds N` set them (1 to 546 s, like `--seconds`). A screen
+whose option is left out keeps whatever the input image has, so `--seconds 90` on the shipped
+`GAME.DAT` doesn't touch them, and `--stock` puts all three timers back. All 13 sites are in
+flash block 7.
+
+```
+python tools/wheeltimer.py apply GAME_stock.DAT GAME_t.DAT --seconds 60 --style-seconds 30 --character-seconds 45
+python tools/disc/build5thfix.py --style-seconds 30 --character-seconds 45 --out Source/out/test/x.iso
+```
+
+`build5thfix.py` passes both options through; without them the disc is the shipped one.
+
+**Checked in MAME (2026-12-27).** A disc built with `--style-seconds 30 --character-seconds 45` was
+installed on a fresh machine and booted, then left alone after one Start
+(`tools/disc/mametest.py --seq "120:C,121:C,130:S"`, `Source/runs/scr-30-45/`). SELECT STYLE opened
+at 30, counted down to 00 and moved on with SINGLE; SELECT CHARACTER opened at 45, counted down and
+moved on; Select Music opened at 60 with the 1st PASS songs on top. That run is also what says
+which function is which screen. The same run on the shipped disc (`Source/runs/scr-stock/`) counts
+both screens down from 15.
+
+![SELECT STYLE at 27 s left of 30, SELECT CHARACTER at 43 s left of 45](images/style-30s-character-45s.png)
+
+*The test disc in MAME, a few seconds into each screen: style (30 s) and character (45 s).*
+
+Not checked: two players, and a choice made before the time runs out on a changed timer (the
+"counter := limit" path; it uses the same immediate as the rest).
+
 ## Other timers (not changed)
 
 These were found but not checked on screen:
 
-- `FUN_80091fec` (session state 2, the screen before Select Music) and `FUN_8009051c` draw a timer
-  with a limit of 900 frames (15 s), passed as `FUN_80084d74(.., 900, ..)` at three sites each. They
-  are probably the style and character screens.
 - `FUN_80094d34` uses its own local counter against 0x4b0 (20 s) at 0x80094da0, 0x800950d0 and
   0x80095228. It is some later screen.
 - `FUN_80025d90` (0x80025e30/0x80025e3c) and `FUN_80024bf4` (0x80024ca0) compare the shared
   counter with 0x4b0 on other session states.
 
-There are no course or nonstop screens in this list. The `wheeltimer.py` patch touches only
-Select Music.
+There are no course or nonstop screens in this list. `wheeltimer.py` touches only Select Music,
+and the style and character screens when asked.
 
 ## Verified in MAME (2026-12-26)
 
@@ -179,4 +225,5 @@ The file-level patch was checked with tools only, not booted:
 - **Later stages, 2-player and event mode on top of the patch.** Only the first stage of a 1-player
   credit was run. Every Select Music visit uses the same function, so the others should behave the
   same way.
-- **The 15 s screens** before Select Music are documented above but not patched.
+- **The style and character timers** can be changed, but the shipped disc leaves them at 15 s.
+  Only a one-player, hands-off run was made with them changed.

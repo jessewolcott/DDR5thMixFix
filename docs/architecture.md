@@ -70,7 +70,7 @@ installs the SuperDisc DVD's own 5thMIX in MAME and patches the timer words in R
 
 | Module | Role | Reads | Writes |
 |---|---|---|---|
-| `wheeltimer.py` | Select Music timer: `check`, `apply --seconds/--freeze/--stock`, `lua` | `.bin`, `.iso`, `GAME.DAT` or bare PS-X EXE | the same kind of file; `.cue` for a `.bin` |
+| `wheeltimer.py` | Select Music timer (and, optionally, the style/character timers): `check`, `apply --seconds/--freeze/--style-seconds/--character-seconds/--stock`, `lua` | `.bin`, `.iso`, `GAME.DAT` or bare PS-X EXE | the same kind of file; `.cue` for a `.bin` |
 | `unlock.py` | 1st PASS getter: `check`, `apply [--stock]` | `GAME.DAT` or bare PS-X EXE | the same |
 | `cdimage.py` | Library: read a file from a `.bin`/`.iso`, replace it in place with fresh EDC/ECC | CD image | CD image (in place) |
 | `flashsum.py` | Library: `checksum.dat` check and onboard reseal | `GAME.DAT` bytes | `GAME.DAT` bytes |

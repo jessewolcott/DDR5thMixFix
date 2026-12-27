@@ -12,6 +12,7 @@ value (or their own patched value).
 ## Contents
 
 - [Select Music timer (`tools/wheeltimer.py`)](#select-music-timer-toolswheeltimerpy)
+- [Style and character select timers](#style-and-character-select-timers)
 - [1st PASS unlock (`tools/unlock.py`)](#1st-pass-unlock-toolsunlockpy)
 - [Other program addresses (read, not patched)](#other-program-addresses-read-not-patched)
 - [GAME.DAT offsets (`cdpaths.py`, `flashsum.py`)](#gamedat-offsets-cdpathspy-flashsumpy)
@@ -56,6 +57,28 @@ instructions of `FUN_8008c208` (Select Music's update). For a limit *L* frames, 
 All 17 sites are in flash block 6 (`0xC0000..0xDFFFF`) except `0x80026810` (block 3,
 `0x60000..0x7FFFF`); a non-freeze patch changes block 6 only.
 
+## Style and character select timers
+
+`--style-seconds` / `--character-seconds` (optional; the shipped disc leaves both stock). The
+limit is 0x384 = 900 frames = 15 s; the same counter `0x800d8c7c`. Same rule: *L* at "limit"
+sites, *L* + 1 at "limit + 1" sites. 30 s is `0x708`. All in flash block 7 (`0xE0000..0xFFFFF`).
+
+| Address | GAME.DAT | Stock word | Instruction | Kind | What it does |
+|---|---|---|---|---|---|
+| `0x800905ec` | `0xE0DEC` | `24020384` | `li v0, 0x384` | limit | STYLE: timer digits (arg 5 of `FUN_80084d74`), intro slide |
+| `0x800906b0` | `0xE0EB0` | `24020384` | `li v0, 0x384` | limit | STYLE: timer digits |
+| `0x8009075c` | `0xE0F5C` | `24020384` | `li v0, 0x384` | limit | STYLE: timer digits, outro slide |
+| `0x8009097c` | `0xE117C` | `28420385` | `slti v0, v0, 0x385` | limit + 1 | STYLE: counter > limit: leave (return 3) |
+| `0x80090a98` | `0xE1298` | `24020384` | `li v0, 0x384` | limit | STYLE: a style was chosen: counter := limit |
+| `0x80090ab0` | `0xE12B0` | `28420384` | `slti v0, v0, 0x384` | limit | STYLE: time up: take the highlighted style |
+| `0x80090adc` | `0xE12DC` | `24030384` | `li v1, 0x384` | limit | STYLE: counter == limit: done (return 2) |
+| `0x800920bc` | `0xE28BC` | `24020384` | `li v0, 0x384` | limit | CHARACTER: timer digits, intro slide |
+| `0x800921f8` | `0xE29F8` | `24020384` | `li v0, 0x384` | limit | CHARACTER: timer digits |
+| `0x8009231c` | `0xE2B1C` | `24020384` | `li v0, 0x384` | limit | CHARACTER: timer digits, outro slide |
+| `0x80092594` | `0xE2D94` | `28420385` | `slti v0, v0, 0x385` | limit + 1 | CHARACTER: counter > limit: leave (return 3) |
+| `0x800927c0` | `0xE2FC0` | `24020384` | `li v0, 0x384` | limit | CHARACTER: both players chose: counter := limit |
+| `0x80092824` | `0xE3024` | `24020384` | `li v0, 0x384` | limit | CHARACTER: counter == limit: done |
+
 ## 1st PASS unlock (`tools/unlock.py`)
 
 | Address | GAME.DAT | Stock word | Stock instruction | Unlocked word | Unlocked instruction |
@@ -90,7 +113,8 @@ Block 7 of the flash.
 | `FUN_8008c208` | Select Music's update (all 15 timer sites) |
 | `FUN_800834d8` | Draws the timer (`min(99, ceil((limit − counter) / 60))`) and plays the last-5-seconds beeps |
 | `FUN_80084d74` | Timer draw helper (the limit is its 5th argument) |
-| `FUN_80091fec`, `FUN_8009051c` | Screens before Select Music with a 900-frame (15 s) timer, probably style and character select (not patched) |
+| `FUN_8009051c` | SELECT STYLE's update (7 timer sites, 900 frames; patched only with `--style-seconds`) |
+| `FUN_80091fec` | SELECT CHARACTER's update, session state 2 (6 timer sites; patched only with `--character-seconds`) |
 | `FUN_80094d34` | A later screen with its own counter against `0x4b0` (`0x80094da0`, `0x800950d0`, `0x80095228`; not patched) |
 | `FUN_80025d90`, `FUN_80024bf4` | Other session states comparing the shared counter with `0x4b0` (`0x80025e30`, `0x80025e3c`, `0x80024ca0`; not patched) |
 | `FUN_8009b4c8` | "Is this song locked?": `index != 0 && !(mask & (1 << (index − 1)))`; called through `FUN_8009b424` |

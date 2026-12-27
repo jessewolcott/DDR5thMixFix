@@ -159,6 +159,7 @@ Expected:
 
 ```
 Source/out/fix/GAME.DAT: flash; Select Music timer: limit 3600 frames = 60 s
+style select timer: stock (900 frames = 15 s); character select timer: stock (900 frames = 15 s)
 flash checksums: all blocks match
 1st PASS getter: unlocked
 flash checksums: all blocks match

@@ -26,7 +26,8 @@ Usage:
   python tools/wheeltimer.py check IMAGE
   python tools/wheeltimer.py apply IN OUT --seconds 60
   python tools/wheeltimer.py apply IN OUT --freeze [--seconds 99]
-  python tools/wheeltimer.py apply IN OUT --stock          (undo)
+  python tools/wheeltimer.py apply IN OUT --style-seconds 30 --character-seconds 30
+  python tools/wheeltimer.py apply IN OUT --stock          (undo: all three timers back to stock)
   python tools/wheeltimer.py lua --seconds 60 [--freeze]    (DDRS_PATCH string for tools/mame/wheeltimer.lua)
 
 Examples:
@@ -36,6 +37,11 @@ Examples:
   python tools/wheeltimer.py apply Source/out/fix/GAME_stock.DAT Source/out/fix/GAME_90.DAT --seconds 90
   python tools/wheeltimer.py apply "Source/573 - DDR 5th Mix/DDR5thMix.bin" Source/out/DDR5thMix-wheel60.bin --seconds 60
       (also writes Source/out/DDR5thMix-wheel60.cue)
+
+The two screens before Select Music, SELECT STYLE and SELECT CHARACTER, have their own 15 s
+timers (900 frames) on the same counter. --style-seconds and --character-seconds change them the
+same way (7 and 6 instruction immediates); a screen whose option is left out keeps whatever the
+input image has, so the shipped disc leaves both at stock. They have no freeze.
 
 --seconds accepts 1/60 .. 546 (fractions are rounded to whole frames). Errors stop with a message
 and change nothing: an unrecognised word at any site, sites that disagree (a partly patched
@@ -80,6 +86,35 @@ SITES = [
     (0x8008DDE4, 0x240304B0, 0),   # li v1, limit      Start pressed: counter := limit
     (0x8008DE04, 0x240204B0, 0),   # li v0, limit      counter == limit: song chosen (return 2)
 ]
+# The two 15 s screens before Select Music (docs/wheel-timer.md, "The style and character timers").
+# Same shared counter (0x800d8c7c), same pattern as the wheel: three timer draws (FUN_80084d74
+# arg 5), a "limit + 1 = time up" test, "counter := limit" and a final "counter == limit" return.
+# Neither has a freeze path or 5-second beeps. Stock limit 0x384 = 900 frames = 15 s. Which
+# function is which screen was checked in MAME (Source/runs/scr-*, 2026-12-27).
+STOCK_SCREEN_LIMIT = 0x384
+STYLE_SITES = [                    # FUN_8009051c, SELECT STYLE
+    (0x800905EC, 0x24020384, 0),   # li v0, limit      timer draw, intro slide
+    (0x800906B0, 0x24020384, 0),   # li v0, limit      timer draw
+    (0x8009075C, 0x24020384, 0),   # li v0, limit      timer draw, outro slide
+    (0x8009097C, 0x28420385, 1),   # slti v0, v0, limit+1   counter > limit: leave (return 3)
+    (0x80090A98, 0x24020384, 0),   # li v0, limit      a choice was made: counter := limit
+    (0x80090AB0, 0x28420384, 0),   # slti v0, v0, limit     time up: take the highlighted style
+    (0x80090ADC, 0x24030384, 0),   # li v1, limit      counter == limit: done (return 2)
+]
+CHARACTER_SITES = [                # FUN_80091fec, SELECT CHARACTER (loops over both players)
+    (0x800920BC, 0x24020384, 0),   # li v0, limit      timer draw, intro slide
+    (0x800921F8, 0x24020384, 0),   # li v0, limit      timer draw
+    (0x8009231C, 0x24020384, 0),   # li v0, limit      timer draw, outro slide
+    (0x80092594, 0x28420385, 1),   # slti v0, v0, limit+1   counter > limit: leave (return 3)
+    (0x800927C0, 0x24020384, 0),   # li v0, limit      both players chose: counter := limit
+    (0x80092824, 0x24020384, 0),   # li v0, limit      counter == limit: done
+]
+# name -> (sites, stock limit); "wheel" is Select Music
+SCREENS = {
+    "wheel": (SITES, STOCK_LIMIT),
+    "style": (STYLE_SITES, STOCK_SCREEN_LIMIT),
+    "character": (CHARACTER_SITES, STOCK_SCREEN_LIMIT),
+}
 # event-mode flag reads that freeze the timer: lb v0, -0x7365(v0) (0x800d8c9b) -> addiu v0, zero, 1
 LB_EVENT, LI_ONE = 0x80428C9B, 0x24020001
 FREEZE = [
@@ -145,19 +180,26 @@ class Target:
 
 
 # ---------------------------------------------------------------- state
-def state(t: Target):
-    """(limit_frames, frozen) or raises SystemExit with what doesn't match."""
+def screen_limit(t: Target, name):
+    """The limit (frames) of one screen's timer, or raises SystemExit with what doesn't match."""
+    sites, _stock = SCREENS[name]
     limits = set()
-    for a, stock, plus in SITES:
+    for a, stock, plus in sites:
         w = t.word(a)
         # The upper half (opcode + registers) must match the stock instruction; only the 16-bit
         # immediate may differ. That accepts any earlier timer length and rejects anything else.
         if w >> 16 != stock >> 16:
             raise SystemExit(f"{a:08x}: {w:08x} is not the expected instruction ({stock:08x}); "
                              "not 5thMIX, or patched by something else")
-        limits.add((w & 0xFFFF) - plus)            # the three "+1" sites hold limit + 1
+        limits.add((w & 0xFFFF) - plus)            # the "+1" sites hold limit + 1
     if len(limits) != 1:
-        raise SystemExit(f"timer sites disagree (limits {sorted(limits)}); partly patched image")
+        raise SystemExit(f"{name} timer sites disagree (limits {sorted(limits)}); partly patched image")
+    return limits.pop()
+
+
+def state(t: Target):
+    """(limit_frames, frozen) of Select Music, or raises SystemExit with what doesn't match."""
+    limit = screen_limit(t, "wheel")
     fr = [t.word(a) for a in FREEZE]
     if fr == [LB_EVENT] * len(FREEZE):
         frozen = False
@@ -165,7 +207,12 @@ def state(t: Target):
         frozen = True
     else:
         raise SystemExit(f"freeze sites hold {[hex(w) for w in fr]}; unexpected")
-    return limits.pop(), frozen
+    return limit, frozen
+
+
+def full_state(t: Target):
+    """{"wheel": (limit, frozen), "style": limit, "character": limit}."""
+    return {"wheel": state(t), "style": screen_limit(t, "style"), "character": screen_limit(t, "character")}
 
 
 def describe(limit, frozen):
@@ -178,36 +225,77 @@ def describe(limit, frozen):
     return s + (", frozen (counts like event mode: never runs out)" if frozen else "")
 
 
-def words_for(limit, frozen):
-    """Every (address, stock word, new word) needed for this limit and freeze setting.
+def describe_screen(limit, stock):
+    """'stock (900 frames = 15 s)' or '1800 frames = 30 s'."""
+    s = f"{limit} frames = {limit / FPS:g} s"
+    return f"stock ({s})" if limit == stock else s
 
-    The 15 SITES get the new immediate (limit, or limit + 1 where marked); the two FREEZE sites
-    get `li v0, 1` when frozen, else their stock `lb`. Entries whose new word equals the stock
-    word are included too (callers skip them).
+
+def describe_all(st):
+    """One line for all three timers from full_state()."""
+    return (f"Select Music {describe(*st['wheel'])}; "
+            f"style {describe_screen(st['style'], STOCK_SCREEN_LIMIT)}; "
+            f"character {describe_screen(st['character'], STOCK_SCREEN_LIMIT)}")
+
+
+def words_for(limit, frozen, style=STOCK_SCREEN_LIMIT, character=STOCK_SCREEN_LIMIT):
+    """Every (address, stock word, new word) for these settings.
+
+    The 15 Select Music SITES get the new immediate (limit, or limit + 1 where marked); the two
+    FREEZE sites get `li v0, 1` when frozen, else their stock `lb`; the style and character
+    sites get theirs the same way. Entries whose new word equals the stock word are included
+    too (callers skip them).
     """
-    out = [(a, stock, (stock & 0xFFFF0000) | (limit + plus)) for a, stock, plus in SITES]
+    out = []
+    for name, lim in (("wheel", limit), ("style", style), ("character", character)):
+        out += [(a, stock, (stock & 0xFFFF0000) | (lim + plus)) for a, stock, plus in SCREENS[name][0]]
     out += [(a, LB_EVENT, LI_ONE if frozen else LB_EVENT) for a in FREEZE]
     return out
 
 
-def limit_from(args):
-    """Turn the --seconds/--freeze/--stock options into (limit_frames, frozen).
-
-    --stock wins (1200, False). --freeze without --seconds means 99 s. The limit is
-    round(seconds * 60) and must be 1 .. 0x7FFE frames (546 s), or SystemExit. Prints a note to
-    stderr when more than 99 s is asked for, since the display tops out at 99.
-    """
-    if args.stock:
-        return STOCK_LIMIT, False
-    secs = args.seconds if args.seconds is not None else (99 if args.freeze else None)
-    if secs is None:
-        raise SystemExit("give --seconds N, --freeze or --stock")
+def frames(secs, option):
+    """Seconds -> frames, 1 .. 0x7FFE (546 s), or SystemExit naming `option`."""
     limit = int(round(secs * FPS))
     if not 1 <= limit <= MAX_LIMIT:
-        raise SystemExit(f"--seconds must be 1/60 .. {MAX_LIMIT / FPS:.0f}")
+        raise SystemExit(f"{option} must be 1/60 .. {MAX_LIMIT / FPS:.0f}")
     if secs > 99:
-        print(f"note: the display stops at 99; it shows 99 until fewer than 99 s are left", file=sys.stderr)
-    return limit, bool(args.freeze)
+        print(f"note: {option}: the display stops at 99; it shows 99 until fewer than 99 s are left",
+              file=sys.stderr)
+    return limit
+
+
+def settings_from(args, current=None):
+    """Turn the options into the full settings {"wheel": (limit, frozen), "style": limit,
+    "character": limit}.
+
+    --stock puts all three back (and refuses the other options). Otherwise each screen without
+    its option keeps `current` (the source image's value; stock when None, as for `lua`).
+    --freeze without --seconds means 99 s. At least one option must be given.
+    """
+    cur = current or {"wheel": (STOCK_LIMIT, False), "style": STOCK_SCREEN_LIMIT,
+                      "character": STOCK_SCREEN_LIMIT}
+    others = (args.seconds, args.style_seconds, args.character_seconds)
+    if args.stock:
+        if args.freeze or any(v is not None for v in others):
+            raise SystemExit("--stock puts every timer back; don't combine it with other options")
+        return {"wheel": (STOCK_LIMIT, False), "style": STOCK_SCREEN_LIMIT, "character": STOCK_SCREEN_LIMIT}
+    if not args.freeze and all(v is None for v in others):
+        raise SystemExit("give --seconds, --freeze, --style-seconds, --character-seconds or --stock")
+    out = dict(cur)
+    secs = args.seconds if args.seconds is not None else (99 if args.freeze else None)
+    if secs is not None:
+        out["wheel"] = (frames(secs, "--seconds"), bool(args.freeze))
+    if args.style_seconds is not None:
+        out["style"] = frames(args.style_seconds, "--style-seconds")
+    if args.character_seconds is not None:
+        out["character"] = frames(args.character_seconds, "--character-seconds")
+    return out
+
+
+def words_for_settings(st):
+    """words_for() of a settings dict."""
+    (limit, frozen) = st["wheel"]
+    return words_for(limit, frozen, st["style"], st["character"])
 
 
 # ---------------------------------------------------------------- commands
@@ -216,8 +304,10 @@ def cmd_check(args):
     checksum.dat block matches. Exits with an error if the timer sites are not recognised.
     """
     t = Target(args.image)
-    limit, frozen = state(t)
-    print(f"{args.image}: {t.kind}; Select Music timer: {describe(limit, frozen)}")
+    st = full_state(t)
+    print(f"{args.image}: {t.kind}; Select Music timer: {describe(*st['wheel'])}")
+    print(f"style select timer: {describe_screen(st['style'], STOCK_SCREEN_LIMIT)}; "
+          f"character select timer: {describe_screen(st['character'], STOCK_SCREEN_LIMIT)}")
     if t.flash is not None and flashsum.present(t.data):
         bad = flashsum.bad_blocks(t.data)
         print("flash checksums: " + ("all blocks match" if not bad else f"blocks {bad} don't match"))
@@ -229,18 +319,18 @@ def cmd_apply(args):
     file. For a raw .bin output it also writes a matching .cue. Finishes by running `check` on DST.
     SRC is validated before anything is copied.
     """
-    limit, frozen = limit_from(args)
     src = Target(args.src)
-    state(src)                                      # refuse unknown images before copying anything
+    # refuse unknown images before copying anything; screens without an option keep their value
+    st = settings_from(args, full_state(src))
     if os.path.abspath(args.src) != os.path.abspath(args.dst):
         shutil.copyfile(args.src, args.dst)
     t = Target(args.dst)                            # re-open the copy; patch it in memory
     changed = 0
-    for a, _stock, new in words_for(limit, frozen):
+    for a, _stock, new in words_for_settings(st):
         if t.word(a) != new:
             t.set_word(a, new)
             changed += 1
-    assert state(t) == (limit, frozen)
+    assert full_state(t) == st
     note = ""
     if t.flash is not None and flashsum.present(t.data):
         # 5thMIX's flash boot shell checks these sums at every boot (ERROR 177 otherwise)
@@ -260,7 +350,7 @@ def cmd_apply(args):
             note += f"; wrote {cue}"
     else:
         open(args.dst, "wb").write(t.data)
-    print(f"{args.dst}: {changed} words changed; Select Music timer: {describe(limit, frozen)}{note}")
+    print(f"{args.dst}: {changed} words changed; {describe_all(st)}{note}")
     print("check:", end=" ")
     a2 = argparse.Namespace(image=args.dst)
     cmd_check(a2)
@@ -270,8 +360,8 @@ def cmd_lua(args):
     """`lua ...`: print the RAM patch string for tools/mame/wheeltimer.lua (DDRS_PATCH):
     comma-separated ADDR=STOCK>NEW hex triples, only for words that change.
     """
-    limit, frozen = limit_from(args)
-    print(",".join(f"{a:08x}={s:08x}>{n:08x}" for a, s, n in words_for(limit, frozen) if s != n))
+    st = settings_from(args)
+    print(",".join(f"{a:08x}={s:08x}>{n:08x}" for a, s, n in words_for_settings(st) if s != n))
 
 
 def main():
@@ -287,7 +377,10 @@ def main():
             s.add_argument("dst")
         s.add_argument("--seconds", type=float, help="timer length (stock 20)")
         s.add_argument("--freeze", action="store_true", help="never run out (event-mode style)")
-        s.add_argument("--stock", action="store_true", help="put the stock 20 s back")
+        s.add_argument("--style-seconds", type=float, help="SELECT STYLE timer (stock 15; unchanged if omitted)")
+        s.add_argument("--character-seconds", type=float,
+                       help="SELECT CHARACTER timer (stock 15; unchanged if omitted)")
+        s.add_argument("--stock", action="store_true", help="put every timer back to stock (20 / 15 / 15)")
     args = p.parse_args()
     {"check": cmd_check, "apply": cmd_apply, "lua": cmd_lua}[args.cmd](args)
 

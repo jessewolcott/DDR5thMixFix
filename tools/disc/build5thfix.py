@@ -12,7 +12,9 @@ Steps (each is its own tool; docs/installer.md walks through them by hand):
   4. tools/disc/makedisc.py build --preset 5th --onboard 5th=GAME.DAT
      -> the ISO (2048-byte sectors), a .cue for burning tools that want one, and a CHD for MAME
 
-Options: --seconds N (timer, default 60; the intermediate file is GAME_<N>.DAT), --no-unlock,
+Options: --seconds N (timer, default 60; the intermediate file is GAME_<N>.DAT),
+--style-seconds N / --character-seconds N (the 15 s SELECT STYLE / SELECT CHARACTER timers; left
+at stock unless given; docs/wheel-timer.md), --no-unlock,
 --title TEXT (menu entry, at most 28 printable ASCII characters), --text-menu (Konami's plain
 text menu; needs neither Pillow nor numpy), --no-chd (skip chdman), --out PATH (the .cue, .chd
 and .json go next to it). There is no --freeze here: for a frozen timer run the steps by hand
@@ -49,6 +51,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", default=os.path.join(REPO, "Source", "out", "DDR5thMixFix.iso"))
     ap.add_argument("--seconds", default="60", help="Select Music timer (stock 20)")
+    ap.add_argument("--style-seconds", help="SELECT STYLE timer (stock 15; stock unless given)")
+    ap.add_argument("--character-seconds", help="SELECT CHARACTER timer (stock 15; stock unless given)")
     ap.add_argument("--no-unlock", action="store_true", help="leave the 1st PASS songs locked")
     ap.add_argument("--title", default="DDR 5thMIX FIX", help="installer menu title")
     ap.add_argument("--text-menu", action="store_true")
@@ -62,7 +66,12 @@ def main():
     open(stock, "wb").write(I.read_file("GAME.DAT"))
     I.close()
     timed = os.path.join(work, f"GAME_{a.seconds}.DAT")
-    run("tools/wheeltimer.py", "apply", stock, timed, "--seconds", str(a.seconds))
+    timer = ["--seconds", str(a.seconds)]
+    if a.style_seconds is not None:
+        timer += ["--style-seconds", str(a.style_seconds)]
+    if a.character_seconds is not None:
+        timer += ["--character-seconds", str(a.character_seconds)]
+    run("tools/wheeltimer.py", "apply", stock, timed, *timer)
     final = os.path.join(work, "GAME.DAT")
     if a.no_unlock:
         open(final, "wb").write(open(timed, "rb").read())

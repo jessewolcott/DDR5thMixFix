@@ -73,12 +73,13 @@ RTC/backup memory. On cabinets with a non-clock NVSRAM in place of the timekeepe
 | Message | Meaning | What to do |
 |---|---|---|
 | `XXXXXXXX: YYYYYYYY is not the expected instruction (ZZZZZZZZ); not 5thMIX, or patched by something else` | A timer site doesn't hold the stock instruction (any immediate is accepted, the opcode and registers must match) | Use GCA27 JAA's `GAME.DAT`, unpatched or patched only by this tool. The SuperDisc's `5G` also works |
-| `timer sites disagree (limits [...]); partly patched image` | Some sites have one limit, some another | Start again from the stock image |
+| `wheel timer sites disagree (limits [...]); partly patched image` (or `style`, `character`) | Some sites have one limit, some another | Start again from the stock image |
 | `freeze sites hold [...]; unexpected` | A freeze site is neither `lb` (stock) nor `li v0, 1` | Same |
 | `no PS-X EXE at GAME.DAT 0x60000; not a 5thMIX image?` | The file isn't a 5thMIX `.bin`/`.iso` with `/GAME.DAT`, a `GAME.DAT`, or a PS-X EXE. **Also what you get on the fixed installer ISO**, which has `IN/5G` instead of `GAME.DAT` | For the installer ISO, extract `IN/5G` and check that |
 | `program loads at ..., expected 0x80010000` | A PS-X EXE that isn't the 5thMIX game program (for example a `PSX.EXE` installer) | Point it at `GAME.DAT` |
-| `give --seconds N, --freeze or --stock` | `apply` or `lua` without a timer option | Add one |
-| `--seconds must be 1/60 .. 546` | Out of range (the immediates are signed 16-bit) | Pick 1 to 546 |
+| `give --seconds, --freeze, --style-seconds, --character-seconds or --stock` | `apply` or `lua` without a timer option | Add one |
+| `--stock puts every timer back; don't combine it with other options` | `--stock` with a length or `--freeze` | Use `--stock` alone, then apply the lengths you want |
+| `--seconds must be 1/60 .. 546` (or `--style-seconds`, `--character-seconds`) | Out of range (the immediates are signed 16-bit) | Pick 1 to 546 |
 | `note: the display stops at 99 ...` (warning) | More than 99 s: it shows 99 until fewer than 99 s remain | Nothing; it works |
 
 ### `unlock.py`
