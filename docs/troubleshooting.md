@@ -103,7 +103,7 @@ RTC/backup memory. On cabinets with a non-clock NVSRAM in place of the timekeepe
 | Message or symptom | Cause | Fix |
 |---|---|---|
 | `no SuperDisc PSX.EXE: set DDRFIX_SUPERDISC to the DVD image or a PSX.EXE, or put PSX.EXE in Source/superdisc/` | None of the candidates exists | Put the DVD's `PSX.EXE` in `Source/superdisc/` or set `DDRFIX_SUPERDISC` |
-| `installer: not the SuperDisc DVD installer ({...})` or `installer: menu code not recognised` | The `PSX.EXE` isn't the SuperDisc DVD's (often: the 5thMIX CD's own `PSX.EXE`, 376,832 bytes, was used) | Use the DVD's (329,728 bytes; `python tools/disc/installer.py list Source/superdisc/PSX.EXE` lists its 13 mixes) |
+| `installer: not the SuperDisc DVD installer ({...})` or `installer: menu code not recognised` | The `PSX.EXE` isn't the SuperDisc DVD's (often: the 5thMIX CD's own `PSX.EXE`, 376,832 bytes, was used) | Use the DVD's (329,728 bytes; `python lib/k573tools/k573/installer.py list Source/superdisc/PSX.EXE` lists its 13 mixes) |
 | `unexpected default image path in PSX.EXE: ...` | The EXE's `0x80300454` doesn't hold `/cdrom/IN/8G` | Same: use the unmodified DVD `PSX.EXE` |
 | `PSX.EXE loads at ..., not 0x80300000 (already has a graphical menu?)` | The EXE was taken from a disc this builder made | Use the DVD's original |
 | `FileNotFoundError` for `...573 - DDR 5th Mix/DDR5thMix.bin` | The CD image isn't where the code expects it | Use exactly that folder and file name ([getting-started.md](getting-started.md#the-source-folder)) |
@@ -175,7 +175,7 @@ to the `.chd`; if you rebuild one, rebuild both.
 Run `install` first. It also looks for MAME in `DDR_MAME` (not `DDRFIX_MAME`, which the disc
 tools use), default `H:\Github\mame`, and by default uses DDRShine's
 `tools/mame/lua/install.lua` (`--install-lua` to use another copy, such as
-`tools/disc/lua/install.lua`).
+`lib/k573tools/mame/lua/install.lua`).
 
 ### The first boot after install shows the old game state
 

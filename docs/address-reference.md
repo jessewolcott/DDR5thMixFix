@@ -188,5 +188,5 @@ Menu limits: 1-16 entries, title 1-28 printable ASCII, paths `/cdrom/...` at mos
 `0xffff` or 0), `0x800d8c7c` (counter) and `0x800ebb60` (session state), and writes the
 `DDRS_PATCH` words once each site holds its stock word. The input ports it uses are MAME's
 `:IN1` "Start Up Device" (0 = flash, i.e. DIP 4 ON), `:IN1` "Coin 1", `:IN2` "1 Player Start",
-"P1 Button 1"/"P1 Button 2", and `:IN3` "Service Mode" (TEST). `tools/disc/lua/boot.lua` also uses
+"P1 Button 1"/"P1 Button 2", and `:IN3` "Service Mode" (TEST). `lib/k573tools/mame/lua/boot.lua` also uses
 `:STAGE` "P1 Left/Down/Up/Right" and "P1 Button 3".

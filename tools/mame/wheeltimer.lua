@@ -50,7 +50,7 @@ local opened, closed, nextshot, last_sec, last_c = nil, nil, 0, nil, 0
 --   L = P1 Button 1, S = Start), each followed by a snapshot 0.5 s later. The letters are only
 --   names: in the freeze run (Source/mame/freeze/log.txt) each R press moved the wheel (song
 --   97 -> 93 -> 92) and the L press did not move it. The dance-pad arrows don't scroll 5thMIX's
---   wheel; tools/disc/lua/boot.lua uses P1 Button 3 (forward) and Button 2 (back).
+--   wheel; lib/k573tools/mame/lua/boot.lua uses P1 Button 3 (forward) and Button 2 (back).
 local keys = {R = P[":IN2"].fields["P1 Button 2"], L = P[":IN2"].fields["P1 Button 1"], S = start}
 local moves = {}
 for s, k in (os.getenv("DDRS_MOVES") or ""):gmatch("([%d%.]+):(%a)") do table.insert(moves, {tonumber(s), k}) end

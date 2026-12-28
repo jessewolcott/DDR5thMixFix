@@ -228,18 +228,19 @@ Every MAME log has the warnings about `hd6473644h.18e` and `digital-id.bin`; the
 
 ## Tools
 
-All in this repo, copied from DDRShine where noted (the copies say so at the top):
+In this repo, and in the shared library `lib/k573tools` (a git submodule, also used by DDRShine and
+DDR3rdMixFix; `git submodule update --init` after cloning):
 
 | File | What it does |
 |---|---|
 | `tools/disc/build5thfix.py` | The one-command build above |
-| `tools/disc/makedisc.py` | The disc builder: menu, image path patches, checksum reseal, ISO, CHD, and size report |
-| `tools/disc/cdpaths.py` | The CD path patches and the onboard checksum reseal |
-| `tools/disc/installer.py` | The SuperDisc menu table writer (DDRShine) |
-| `tools/disc/fancymenu.py`, `mdecvid.py`, `fancymenu/`, `fonts/` | The graphical menu (DDRShine; this copy names the disc in the header). Font: Press Start 2P, SIL Open Font License (`fonts/OFL.txt`) |
-| `tools/disc/isowrite.py`, `iso9660.py` | ISO 9660 writer and reader (DDRShine; the writer here also stores identical files once) |
-| `tools/disc/checksum.py` | DDRShine's checksum.dat code, used by `cdpaths.py` |
-| `tools/disc/mametest.py`, `lua/install.lua`, `lua/boot.lua` | The MAME test: install an entry on a fresh machine, power-cycle with DIP 4 ON and TEST held, run a timed input sequence, take snapshots and contact sheets |
+| `tools/disc/makedisc.py` | The disc builder: 5thMIX's entry and preset; the builder itself (menu, image path patches, checksum reseal, ISO, CHD, and size report) is `lib/k573tools/k573/discbuild.py` |
+| `lib/k573tools/k573/cdpaths.py` | The CD path patches and the onboard checksum reseal |
+| `lib/k573tools/k573/installer.py` | The SuperDisc menu table writer |
+| `lib/k573tools/k573/fancymenu.py`, `mdecvid.py`, `fancymenu/`, `fonts/` | The graphical menu (`set_header` names the disc in the header). Font: Press Start 2P, SIL Open Font License (`fonts/OFL.txt`) |
+| `lib/k573tools/k573/isowrite.py`, `iso9660.py` | ISO 9660 writer and reader (the writer can store identical files once, `dedup=True`) |
+| `lib/k573tools/k573/checksum.py` | The checksum.dat code, used by `cdpaths.py` |
+| `tools/disc/mametest.py` (runs `lib/k573tools/k573/disctest.py`), `lib/k573tools/mame/lua/install.lua`, `boot.lua` | The MAME test: install an entry on a fresh machine, power-cycle with DIP 4 ON and TEST held, run a timed input sequence, take snapshots and contact sheets |
 | `tools/unlock.py` | The 1st PASS unlock (docs/unlocks.md) |
 | `tools/wheeltimer.py` | The timer patch (docs/wheel-timer.md) |
 

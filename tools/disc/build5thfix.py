@@ -31,6 +31,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
+sys.path.insert(0, os.path.join(REPO, "lib", "k573tools", "k573"))   # the shared library (iso9660)
 sys.path.insert(0, HERE)
 import makedisc  # noqa: E402
 from iso9660 import Iso  # noqa: E402

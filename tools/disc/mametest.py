@@ -28,96 +28,20 @@ The shipped check, about 2.5 minutes of wall time on the author's PC (install: 9
         --stop 240 --every 4 --seq "120:C,121:C,130:S,140:S,150:S,185:X,187:X,189:X"
 MAME prints "hd6473644h.18e NOT FOUND" and "digital-id.bin WRONG CHECKSUMS" in both logs; both
 are expected on the ddrshine machine (docs/troubleshooting.md).
+
+The runner is the shared library's (lib/k573tools/k573/disctest.py, a git submodule:
+`git submodule update --init`), with its Lua scripts in lib/k573tools/mame/lua/.
 """
-import argparse
-import json
+
 import os
-import shutil
-import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
-import installer  # noqa: E402
+REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
+sys.path.insert(0, os.path.join(REPO, "lib", "k573tools", "k573"))   # the shared library
 
-MAME_DIR = os.environ.get("DDRFIX_MAME", r"H:\Github\mame")
-LUA = os.path.join(HERE, "lua")
-TIMEOUT = int(os.environ.get("DDRFIX_MAME_TIMEOUT", "3600"))
-
-
-def sheet(folder, prefix, out, cols=4):
-    """Paste every PNG in `folder` whose name starts with `prefix` (in numeric order) into a
-    grid of 320x240 tiles, `cols` across, and save it as `out`. Returns `out`, or None if there
-    were no snapshots. Needs Pillow.
-    """
-    from PIL import Image
-    shots = sorted((f for f in os.listdir(folder) if f.startswith(prefix) and f.endswith(".png")),
-                   key=lambda f: (len(f), f))
-    if not shots:
-        return None
-    ims = [Image.open(os.path.join(folder, f)).convert("RGB") for f in shots]
-    w, h = 320, 240
-    s = Image.new("RGB", (w * cols, h * ((len(ims) + cols - 1) // cols)))
-    for i, im in enumerate(ims):
-        s.paste(im.resize((w, h)), ((i % cols) * w, (i // cols) * h))
-    s.save(out)
-    return out
-
-
-def run(chd, entry, out, seq, stop, every, test_hold=8, skip_install=False):
-    """Install menu `entry` of the disc `chd` on a fresh machine (unless skip_install), then boot
-    it from flash with TEST held `test_hold` s and play the DDRFIX_SEQ input sequence `seq` until
-    `stop` emulated seconds, a snapshot every `every` s. Writes logs, snapshots, contact sheets
-    and run.json under `out`. Reads the disc's .json report (next to the .chd) for the menu.
-    """
-    out, chd = os.path.abspath(out), os.path.abspath(chd)
-    meta = json.load(open(os.path.splitext(chd)[0] + ".json"))
-    nv = os.path.join(out, "nvram")
-    mame = [os.path.join(MAME_DIR, "ksys573.exe"), "ddrshine", "-cdrom", chd, "-nvram_directory", nv,
-            "-video", "none", "-nothrottle", "-sound", "none", "-skip_gameinfo"]
-    if not skip_install:
-        shutil.rmtree(out, ignore_errors=True)
-        os.makedirs(out)
-        snaps = os.path.join(out, "install")
-        # install.lua: wait for the menu, step to the entry, Start (and Start again on the
-        # graphical menu's "INSTALL MIX?"), then let the install run until 900 emulated seconds
-        env = dict(os.environ, DDRS_STOP="900",
-                   DDRS_MIX_PRESSES=str(installer.presses_for(entry, len(meta["menu"]))))
-        if meta.get("menu_style") == "graphical":
-            env["DDRS_CONFIRM"] = "1"
-        r = subprocess.run(mame + ["-snapshot_directory", snaps, "-snapname", "inst_%i",
-                                   "-autoboot_script", os.path.join(LUA, "install.lua")],
-                           cwd=MAME_DIR, env=env, capture_output=True, text=True, timeout=TIMEOUT)
-        open(os.path.join(out, "install.log"), "w").write(r.stdout + r.stderr)
-        print("install", meta["menu"][entry]["title"], "rc", r.returncode,
-              sheet(snaps, "inst_", os.path.join(out, "install_sheet.png")))
-    snaps = os.path.join(out, "boot")
-    shutil.rmtree(snaps, ignore_errors=True)
-    env = dict(os.environ, DDRFIX_SEQ=seq or "", DDRFIX_STOP=str(stop), DDRFIX_EVERY=str(every),
-               DDRFIX_TEST_HOLD=str(test_hold))
-    r = subprocess.run(mame + ["-snapshot_directory", snaps, "-snapname", "%i",
-                               "-autoboot_script", os.path.join(LUA, "boot.lua")],
-                       cwd=MAME_DIR, env=env, capture_output=True, text=True, timeout=TIMEOUT)
-    open(os.path.join(out, "boot.log"), "w").write(r.stdout + r.stderr)
-    print("boot rc", r.returncode, sheet(snaps, "", os.path.join(out, "boot_sheet.png")))
-    json.dump({"chd": chd, "entry": entry, "menu": meta["menu"][entry], "seq": seq, "stop": stop},
-              open(os.path.join(out, "run.json"), "w"), indent=1)
-
-
-def main():
-    """Command-line entry point (see the module docstring)."""
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--chd", required=True)
-    ap.add_argument("--entry", type=int, required=True)
-    ap.add_argument("--out", required=True)
-    ap.add_argument("--seq", default="")
-    ap.add_argument("--stop", type=float, default=200)
-    ap.add_argument("--every", type=float, default=10)
-    ap.add_argument("--test-hold", type=float, default=8)
-    ap.add_argument("--skip-install", action="store_true", help="boot the flash already in OUT/nvram")
-    a = ap.parse_args()
-    run(a.chd, a.entry, a.out, a.seq, a.stop, a.every, a.test_hold, a.skip_install)
-
+import disctest  # noqa: E402
+from disctest import *  # noqa: E402,F401,F403  run, sheet, MAME_DIR, LUA, TIMEOUT
 
 if __name__ == "__main__":
-    main()
+    disctest.main(description=__doc__)

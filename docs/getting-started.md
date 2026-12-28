@@ -65,10 +65,13 @@ The folder name `573 - DDR 5th Mix` and the file name `DDR5thMix.bin` are fixed 
 ## Step 1: clone and install the Python packages
 
 ```
-git clone <this repo> DDR5thMixFix
+git clone --recurse-submodules <this repo> DDR5thMixFix
 cd DDR5thMixFix
 pip install pillow numpy
 ```
+
+The disc builder's shared code is the k573tools library in `lib/k573tools`, a git submodule; in a
+clone made without `--recurse-submodules`, run `git submodule update --init`.
 
 Run every command below from the repo root.
 
