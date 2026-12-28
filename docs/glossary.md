@@ -38,7 +38,7 @@ together and [address-reference.md](address-reference.md) for the numbers.
 | **PSX.EXE** | The boot file the 573's BIOS runs from a CD. On the 5thMIX CD it's 5thMIX's own installer; on the SuperDisc DVD (and this disc) it's the SuperDisc installer. `QSY.DXD`, `SSW.BXF`, `TSV.AXG` are other boot names some BIOSes and boards look for |
 | **DDR SuperDisc** | A community-made DVD that installs many 573 mixes (13 menu entries) from one menu. This repo uses only its installer program |
 | **Installer disc** | A disc that boots into an installer, writes the flash and card, then serves as the game's CD |
-| **Graphical menu** | DDRShine's replacement for the SuperDisc's text menu: a small MIPS program loaded at `0x80220000` with pictures and an MDEC background video. `--text-menu` leaves Konami's text menu |
+| **Graphical menu** | DDRShine's replacement for the SuperDisc's text menu: a small MIPS program with pictures and an MDEC background video, in `MENU.BIN` on the disc; a stub in PSX.EXE loads it to `0x80220000`. `--text-menu` leaves Konami's text menu |
 | **MDEC** | The PlayStation's motion decoder (the hardware JPEG-style decoder), used for the menu's background video |
 | **VRAM** | The GPU's 1 MB frame buffer and texture memory |
 | **DIP switch 4** | OFF: boot from the CD (installers). ON: boot from the onboard flash (the installed game) |

@@ -120,9 +120,11 @@ DDRShine) changes three things in `PSX.EXE`:
 2. **The default image:** the installer opens `/cdrom/IN/8G` (EXTREME's image on the DVD) at
    start-up and stops with ERROR 113 "Disc device initialization failed" if it isn't there. The
    string at `0x80300454` now says `/cdrom/IN/5G` instead, so the disc doesn't need a dummy file.
-3. **The graphical menu** (DDRShine's): the original EXE is loaded at `0x80300000` as before, and
-   the menu program and its pictures are loaded below it at `0x80220000`. The header reads
-   "DDR 5TH FIX INSTALLER". `--text-menu` leaves Konami's text menu instead.
+3. **The graphical menu** (DDRShine's): PSX.EXE keeps the SuperDisc's exact size and load
+   address (`0x80300000`). A 456-byte stub inside it reads `MENU.BIN` (the menu program and its
+   pictures) from the disc into `0x80220000` and runs it; if that file is missing or damaged
+   the stub runs Konami's text menu instead. The header reads "DDR 5TH FIX INSTALLER".
+   `--text-menu` leaves Konami's text menu and writes no `MENU.BIN`.
 
 Konami's install, flash and verify code is untouched.
 

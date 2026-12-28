@@ -165,8 +165,8 @@ Both programs are PlayStation executables: a 2 KB header, then the text.
 |---|---|---|---|
 | `0x00` | magic `PS-X EXE` | yes | yes |
 | `0x10` | entry point (pc0) | `0x80017d84` | |
-| `0x18` | load address (t_addr) | `0x80010000` | `0x80300000` (`0x80220000` with the graphical menu) |
-| `0x1C` | text size (t_size) | `0xC7800` | grows by `0xE0000` with the graphical menu |
+| `0x18` | load address (t_addr) | `0x80010000` | `0x80300000` (also with the graphical menu) |
+| `0x1C` | text size (t_size) | `0xC7800` | `0x50000` (also with the graphical menu) |
 
 So, for the game program: **file offset in GAME.DAT = `0x60800` + (address − `0x80010000`)**.
 For example `0x8009bea0` is at `0xEC6A0`. For a bare PS-X EXE the base is `0x800` instead of
@@ -221,12 +221,15 @@ titles 1 to 28 printable ASCII characters.
    `0x80317c80`) and the count (`0x80317efc`) and wrap values (`0x80317fcc`, `0x80318024`) follow.
 2. **The default image**: the 16 bytes at `0x80300454` from `/cdrom/IN/8G` to `/cdrom/IN/5G`.
    The installer opens this file at start-up and fails with ERROR 113 without it.
-3. **The graphical menu** (unless `--text-menu`): `0xE0000` bytes are prepended so the EXE loads
-   at `0x80220000`: the menu program at `0x80220000`, its data block (pictures, MDEC video,
-   table pointer; magic `FMN1`) at `0x80230000`, then the original EXE at `0x80300000`, where
-   the call to the text menu (`jal 0x80317c08` at `0x8030baec`) now calls `0x80220000`. The
-   menu ends by calling the installer's own `0x80302010` with the chosen entry, like the text
-   menu.
+3. **The graphical menu** (unless `--text-menu`): PSX.EXE keeps the SuperDisc's exact size and
+   load address, the shape known to boot on real cabinets. The menu is `MENU.BIN` in the disc's
+   root: the menu program (for `0x80220000`) and its data block (pictures, MDEC video, table
+   pointer; magic `FMN1`, for `0x80230000`). A 456-byte stub goes into the EXE's dead printf
+   jump table at `0x80300a18`, and the call to the text menu (`jal 0x80317c08` at `0x8030baec`)
+   now calls the stub. The stub reads `MENU.BIN` with the installer's own `open`/`read`
+   (which kick the watchdog while the drive works), checks its length, word sum and magic, and
+   jumps to the menu; on any failure it runs the text menu. The menu ends by calling the
+   installer's own `0x80302010` with the chosen entry, like the text menu.
 
 Install, flash and verify are Konami's unchanged code.
 

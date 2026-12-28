@@ -161,9 +161,11 @@ The SuperDisc DVD's `PSX.EXE` loads at `0x80300000`; file offset = `0x800` + (ad
 | `0x80317efc` | `slti v0, v0, 13` = entry count (stock `2842000d`) | → `slti ..., 1` |
 | `0x80317fcc`, `0x80318024` | `li v0, 12` = wrap value (stock `2402000c`) | → `li v0, 0` |
 | `0x80317c08` | The text menu routine | not changed |
-| `0x8030baec` | `jal 0x80317c08` (call to the text menu) | → `jal 0x80220000` with the graphical menu |
+| `0x8030baec` | `jal 0x80317c08` (call to the text menu) | → `jal 0x80300a18` (the stub) with the graphical menu |
+| `0x80300a18`-`0x80300bfc` | Dead jump table of the printf the text menu was written over | the graphical menu's loader stub (`fancymenu/stub.bin`, 456 bytes) |
+| `0x80306ac4`, `0x80306c84`, `0x80306be4` | The installer's `open(path, 0)`, `read(fd, buf, n)` (blocking; kicks the watchdog while waiting), `close(fd)` (called by the stub) | not changed |
 | `0x80302010` | Copies the chosen entry: title → `0x80300f78`, onboard path → `0x80300454`, card path → `0x80341440` (16 bytes each) | not changed |
-| `0x80220000` | Graphical menu program (`fancymenu/menu.bin`) | added |
+| `0x80220000` | Graphical menu program (`fancymenu/menu.bin`), read from `MENU.BIN` by the stub | added at run time |
 | `0x80230000` | Graphical menu data block, magic `FMN1`, at most `0xD0000` bytes (832 KB) | added |
 | `0x80319254`, `0x80315898`, `0x80323210` | VSync, watchdog kick, pad read (called by `menu.c`) | not changed |
 
