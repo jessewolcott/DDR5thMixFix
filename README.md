@@ -2,6 +2,8 @@
 
 I fixed things that annoyed me about DDR 5thMIX.
 
+> This has been tested on a real machine, and we found no issues. For any bugs or graphical inconsistencies, or feature requests, please use Github's Issues Tracker
+
 5thMIX is a great mix. Its new circular song wheel and some great KONAMI originals are a big part of
 that. But two things always bugged me:
 
